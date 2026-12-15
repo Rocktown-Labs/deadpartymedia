@@ -12,6 +12,7 @@ import {
 import { MerchCarousel } from "@/components/merch/merch-carousel";
 import { EventStructuredData } from "@/components/seo/structured-data";
 import { useEvent } from "@/lib/api/events";
+import { isPastEventDateKey, parseEventDate } from "@/lib/events/date-state";
 import { useVenues } from "@/lib/api/venues";
 import { isSafeHttpUrl } from "@/lib/security";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
@@ -84,8 +85,8 @@ export function EventPageClient({ slug }: EventPageClientProps) {
     );
   }
 
-  const eventDate = new Date(event.date);
-  const isPastEvent = eventDate < new Date();
+  const eventDate = parseEventDate(event.date);
+  const isPastEvent = isPastEventDateKey(event.date);
 
   return (
     <>

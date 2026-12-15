@@ -8,6 +8,7 @@ import { Spotify } from "@/components/ui/svgs/spotify";
 import { useArtist, useArtistArticles, useArtistEvents } from "@/lib/api/artists";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import posthogClient from "posthog-js";
+import { parseEventDate } from "@/lib/events/date-state";
 
 interface ArtistPageClientProps {
   slug: string;
@@ -321,7 +322,7 @@ export function ArtistPageClient({ slug }: ArtistPageClientProps) {
                             {event.title}
                           </h3>
                           <p className="text-sm text-gray-400">
-                            {new Date(event.date).toLocaleDateString("en-US", {
+                            {parseEventDate(event.date).toLocaleDateString("en-US", {
                               day: "numeric",
                               month: "short",
                               weekday: "short",

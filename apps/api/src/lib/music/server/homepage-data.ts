@@ -10,6 +10,7 @@ import {
   users,
 } from "@dpmedia/db/schema";
 import { desc, eq, inArray, sql } from "drizzle-orm";
+import { deriveExcerpt, isPlaceholderExcerpt } from "../../post-content";
 import type { ArticleList } from "../api/articles";
 import type { EventList } from "../api/events";
 
@@ -102,6 +103,21 @@ export async function fetchHomepageArticles(
     }
   }
 
+  // Imported posts with a placeholder excerpt ("...") get one built from their content.
+  const derivedExcerpts = new Map<number, string>();
+  const missingExcerptIds = results
+    .filter((post) => isPlaceholderExcerpt(post.excerpt))
+    .map((post) => post.id);
+  if (missingExcerptIds.length > 0) {
+    const contentRows = await db
+      .select({ content: posts.content, id: posts.id })
+      .from(posts)
+      .where(inArray(posts.id, missingExcerptIds));
+    for (const row of contentRows) {
+      derivedExcerpts.set(row.id, deriveExcerpt(row.content ?? ""));
+    }
+  }
+
   return results.map((post) => ({
     artists: (artistRelations[post.id] ?? []).map((a) => ({
       id: a.artistId,
@@ -117,7 +133,7 @@ export async function fetchHomepageArticles(
     comment_count: commentCountByPostId.get(post.id) ?? 0,
     cover_image: post.coverImage ?? "",
     created_at: post.createdAt.toISOString(),
-    excerpt: post.excerpt,
+    excerpt: derivedExcerpts.get(post.id) ?? post.excerpt,
     id: post.id,
     is_cover_story: post.isCoverStory,
     published_at: post.publishedAt?.toISOString() || post.createdAt.toISOString(),

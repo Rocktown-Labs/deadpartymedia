@@ -30,6 +30,33 @@ const urlSchema = z
   .optional()
   .transform((val) => (val === "" ? undefined : val));
 
+/**
+ * Instagram accepts a full URL or a bare handle ("copern_band", "@copern_band"); handles from
+ * migrated profiles are stored as their profile URL so the public link works.
+ */
+const instagramSchema = z
+  .string()
+  .optional()
+  .transform((val, ctx) => {
+    const raw = (val ?? "").trim();
+    if (!raw) {
+      return undefined;
+    }
+    if (/^https?:\/\//i.test(raw)) {
+      if (!z.string().url().safeParse(raw).success) {
+        ctx.addIssue({ code: "custom", message: "Must be a valid URL or Instagram handle" });
+        return z.NEVER;
+      }
+      return raw;
+    }
+    const handle = raw.replace(/^@/, "");
+    if (!/^[A-Za-z0-9._]{1,30}$/.test(handle)) {
+      ctx.addIssue({ code: "custom", message: "Must be a valid URL or Instagram handle" });
+      return z.NEVER;
+    }
+    return `https://instagram.com/${handle}`;
+  });
+
 const phoneNumberSchema = z
   .union([z.string(), z.number(), z.null()])
   .transform((val) => normalizeE164Phone(val))
@@ -44,7 +71,7 @@ export const artistSchema = z.object({
     message: "Please select a valid genre",
   }),
   image: urlSchema,
-  instagram: urlSchema,
+  instagram: instagramSchema,
   location: z.string().min(1, "Location is required").max(255, "Location is too long"),
   name: z.string().min(1, "Artist name is required").max(255, "Name is too long"),
   phoneNumber: phoneNumberSchema.optional(),

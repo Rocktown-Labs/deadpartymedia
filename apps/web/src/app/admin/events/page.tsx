@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { deleteEvent } from "./actions";
+import { parseEventDate } from "@/lib/events/date-state";
 
 export default function EventsPage({ data }: { data: Awaited<ReturnType<typeof loadPage>> }) {
   const {
@@ -146,7 +147,7 @@ export default function EventsPage({ data }: { data: Awaited<ReturnType<typeof l
                     </TableCell>
                     <TableCell className="px-6 py-4 text-sm text-gray-400">{event.venue}</TableCell>
                     <TableCell className="px-6 py-4 text-sm text-gray-400">
-                      {new Date(event.date).toLocaleDateString()}
+                      {parseEventDate(event.date).toLocaleDateString()}
                     </TableCell>
                     <TableCell className="px-6 py-4 text-sm text-gray-400">{event.genre}</TableCell>
                     <TableCell className="px-6 py-4">

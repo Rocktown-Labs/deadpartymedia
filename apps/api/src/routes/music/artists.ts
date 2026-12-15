@@ -343,7 +343,8 @@ export const musicArtistsRoutes = new Hono<AppEnv>()
         .set({
           bio: validated.bio,
           genre: validated.genre,
-          image: validated.image ?? null,
+          // An omitted image field keeps the current photo; an empty string clears it.
+          ...(imageField === null ? {} : { image: validated.image ?? null }),
           instagram: validated.instagram ?? null,
           location: validated.location,
           name: validated.name,

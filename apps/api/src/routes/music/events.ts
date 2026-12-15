@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { Hono } from "hono";
@@ -11,6 +11,8 @@ import { getAuth } from "../../auth";
 import { getMusicDb as getDb } from "../../db";
 
 import { getLocalDateKey } from "../../lib/date-state";
+
+import { normalizeEventTime, parseLineup } from "../../lib/event-submission";
 
 import { ensureUniqueSlug, generateSlug } from "../../lib/slug";
 
@@ -178,7 +180,7 @@ export const musicEventsRoutes = new Hono<AppEnv>()
         flyerUrl,
         image,
         price,
-        artists,
+        artists: lineupText,
         socialLink,
         notes,
       } = body;
@@ -213,7 +215,7 @@ export const musicEventsRoutes = new Hono<AppEnv>()
 
       const fullDescription = [
         description,
-        artists ? `Lineup / Artists: ${artists}` : null,
+        lineupText ? `Lineup / Artists: ${lineupText}` : null,
         socialLink ? `Social / Info Link: ${socialLink}` : null,
         notes ? `Notes: ${notes}` : null,
       ]
@@ -233,11 +235,31 @@ export const musicEventsRoutes = new Hono<AppEnv>()
           slug,
           status: "draft",
           ticketLink: safeTicketLink,
-          time: typeof time === "string" ? truncateText(time, 50) : "7:00 PM",
+          time: normalizeEventTime(time) ?? "19:00",
           title: truncateText(String(title).trim(), 255),
           venue: truncateText(String(venue).trim(), 255),
         })
         .returning();
+
+      // Link lineup names that match existing artist profiles (case-insensitive).
+      const lineup = parseLineup(lineupText);
+      if (newEvent && lineup.length > 0) {
+        const matched = await db
+          .select({ id: artists.id })
+          .from(artists)
+          .where(
+            inArray(
+              sql`lower(${artists.name})`,
+              lineup.map((name) => name.toLowerCase()),
+            ),
+          );
+        if (matched.length > 0) {
+          await db
+            .insert(eventArtists)
+            .values(matched.map((artist) => ({ artistId: artist.id, eventId: newEvent.id })))
+            .onConflictDoNothing();
+        }
+      }
 
       return c.json({ event: newEvent, success: true }, 201);
     } catch (error) {
