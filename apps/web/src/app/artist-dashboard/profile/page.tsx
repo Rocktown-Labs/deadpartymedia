@@ -1,25 +1,23 @@
-"use client";
-
-import { useState, useEffect } from "react";
-import { useCurrentUserArtist, useUpdateArtist } from "@/lib/api/artists";
-import { artistUpdateSchema } from "@/lib/validations/artist";
-import type { ArtistUpdateInput } from "@/lib/validations/artist";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import {
   Empty,
-  EmptyHeader,
-  EmptyTitle,
   EmptyDescription,
+  EmptyHeader,
   EmptyMedia,
+  EmptyTitle,
 } from "@/components/ui/empty";
-import { Edit, User, MapPin, Music, Link as LinkIcon, Save } from "lucide-react";
-import { toast } from "sonner";
-import Link from "next/link";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useCurrentUserArtist, useUpdateArtist } from "@/lib/api/artists";
 import { getErrorMessage } from "@/lib/utils/error";
+import type { ArtistUpdateInput } from "@/lib/validations/artist";
+import { artistUpdateSchema } from "@/lib/validations/artist";
+import { Link } from "@tanstack/react-router";
+import { Edit, Link as LinkIcon, MapPin, Music, Save, User } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 interface ValidationIssue {
   message: string;
@@ -108,7 +106,8 @@ export default function ArtistProfilePage() {
       await updateArtist.mutateAsync({
         bio: validated.bio,
         genre: validated.genre,
-        image: imageFile || validated.image,
+        // Only send an image when a new one was picked; omitting it keeps the current photo.
+        image: imageFile ?? undefined,
         instagram: validated.instagram || "",
         location: validated.location,
         name: validated.name,
@@ -327,7 +326,7 @@ export default function ArtistProfilePage() {
                           </Label>
                           <Input
                             id="instagram"
-                            type="url"
+                            type="text"
                             value={instagram}
                             onChange={(e) => {
                               setInstagram(e.target.value);
@@ -336,7 +335,7 @@ export default function ArtistProfilePage() {
                               }
                             }}
                             className={`mt-1 bg-[#0A0A0A] border-gray-700 text-white ${errors.instagram ? "border-red-500" : ""}`}
-                            placeholder="https://instagram.com/..."
+                            placeholder="@yourband or https://instagram.com/..."
                           />
                           {errors.instagram && (
                             <p className="mt-1 text-sm text-red-500">{errors.instagram}</p>
@@ -565,7 +564,7 @@ export default function ArtistProfilePage() {
                   )}
 
                   <div className="pt-6 border-t border-gray-800">
-                    <Link href={`/artists/${artist.slug}`}>
+                    <Link to="/artists/$slug" params={{ slug: String(artist.slug) }}>
                       <Button variant="outline" className="border-gray-700 text-white">
                         View Public Profile
                       </Button>

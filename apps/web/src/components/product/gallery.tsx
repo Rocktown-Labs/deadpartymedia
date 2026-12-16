@@ -1,9 +1,7 @@
-"use client";
-
+import type { Product } from "@/lib/types";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useProduct, useUpdateURL } from "./product-context";
-import type { Product } from "@/lib/types";
-import Image from "next/image";
+
 import clsx from "clsx";
 
 export function Gallery({ product }: { product: Product }) {
@@ -30,15 +28,16 @@ export function Gallery({ product }: { product: Product }) {
 
   return (
     <>
-      <div className="relative aspect-square h-full max-h-[550px] w-full overflow-hidden rounded-lg bg-black">
+      <div className="relative aspect-square max-h-[550px] min-w-0 w-full overflow-hidden rounded-lg bg-black">
         {images[imageIndex] && (
-          <Image
+          <img
             className="h-full w-full object-contain"
-            fill
             sizes="(min-width: 1024px) 66vw, 100vw"
             alt={images[imageIndex]?.altText as string}
             src={(images[imageIndex]?.url as string) || "/placeholder.svg"}
-            priority={true}
+            loading="eager"
+            fetchPriority="high"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
           />
         )}
 
@@ -74,12 +73,12 @@ export function Gallery({ product }: { product: Product }) {
       </div>
 
       {images.length > 1 ? (
-        <ul className="my-8 flex items-center justify-center gap-2 overflow-auto py-1">
+        <ul className="my-8 flex min-w-0 items-center justify-start gap-2 overflow-x-auto overflow-y-hidden py-1">
           {images.map((image, index) => {
             const isActive = index === imageIndex;
 
             return (
-              <li key={image.url} className="h-20 w-20">
+              <li key={image.url} className="h-20 w-20 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -92,7 +91,7 @@ export function Gallery({ product }: { product: Product }) {
                     isActive ? "border-[#7CFC00]" : "border-gray-800 hover:border-gray-600",
                   )}
                 >
-                  <Image
+                  <img
                     alt={image.altText}
                     src={image.url || "/placeholder.svg"}
                     width={80}

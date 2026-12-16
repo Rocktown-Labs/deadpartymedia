@@ -1,13 +1,10 @@
-"use client";
-
-import { ShoppingBag, Plus, Minus, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { redirectToCheckout } from "@/app/cart/actions";
+import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
-import { redirectToCheckout, removeItem, updateItemQuantity } from "@/app/cart/actions";
 import { useCart } from "./cart-context";
-import Image from "next/image";
+
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { DEFAULT_OPTION } from "@/lib/constants";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import posthog from "posthog-js";
 
 function CheckoutButton() {
@@ -25,36 +22,10 @@ function CheckoutButton() {
 }
 
 export default function CartModal() {
-  const { cart, updateCartItem } = useCart();
-  const [isOpen, setIsOpen] = useState(false);
-  const quantityRef = useRef(cart?.totalQuantity);
-
-  useEffect(() => {
-    if (
-      cart?.totalQuantity &&
-      cart?.totalQuantity !== quantityRef.current &&
-      cart?.totalQuantity > 0
-    ) {
-      if (!isOpen) {
-        setIsOpen(true);
-      }
-      quantityRef.current = cart?.totalQuantity;
-    }
-  }, [isOpen, cart?.totalQuantity, quantityRef]);
+  const { cart, error, isOpen, setIsOpen, updateCartItem } = useCart();
 
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
-      <SheetTrigger
-        className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-gray-800 hover:border-[#7CFC00] transition-colors cursor-pointer bg-transparent p-0"
-        aria-label="Open cart"
-      >
-        <ShoppingBag className="h-5 w-5" />
-        {cart?.totalQuantity ? (
-          <div className="absolute -right-2 -top-2 h-5 w-5 rounded-full bg-[#7CFC00] text-[11px] font-bold text-black flex items-center justify-center">
-            {cart.totalQuantity}
-          </div>
-        ) : null}
-      </SheetTrigger>
       <SheetContent
         side="right"
         className="w-full md:w-[420px] bg-[#0A0A0A] border-l border-gray-800 flex flex-col p-0"
@@ -62,6 +33,11 @@ export default function CartModal() {
         <SheetHeader className="p-6 border-b border-gray-800">
           <SheetTitle className="text-xl font-bold">Cart</SheetTitle>
         </SheetHeader>
+        {error ? (
+          <p className="px-6 pt-4 text-sm text-red-400" role="alert">
+            {error}
+          </p>
+        ) : null}
 
         {/* Content */}
         {!cart || cart.lines.length === 0 ? (
@@ -79,11 +55,11 @@ export default function CartModal() {
                   <div key={item.id} className="flex gap-4 border-b border-gray-800 pb-4">
                     {/* Product Image */}
                     <div className="relative w-20 h-20 shrink-0 bg-gray-900 rounded-lg overflow-hidden">
-                      <Image
+                      <img
                         src={item.merchandise.product.featuredImage.url || "/placeholder.svg"}
                         alt={item.merchandise.product.title}
-                        fill
                         className="object-cover"
+                        style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
                       />
                     </div>
 
@@ -100,26 +76,18 @@ export default function CartModal() {
                       <div className="flex items-center gap-3">
                         <div className="flex items-center border border-gray-800 rounded-lg">
                           <button
-                            onClick={() => {
-                              updateCartItem(item.merchandise.id, "minus");
-                              updateItemQuantity(null, {
-                                merchandiseId: item.merchandise.id,
-                                quantity: item.quantity - 1,
-                              });
-                            }}
+                            type="button"
+                            aria-label={`Decrease ${item.merchandise.product.title} quantity`}
+                            onClick={() => updateCartItem(item.merchandise.id, "minus")}
                             className="p-2 hover:bg-gray-900 transition-colors"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
                           <span className="px-3 text-sm font-medium">{item.quantity}</span>
                           <button
-                            onClick={() => {
-                              updateCartItem(item.merchandise.id, "plus");
-                              updateItemQuantity(null, {
-                                merchandiseId: item.merchandise.id,
-                                quantity: item.quantity + 1,
-                              });
-                            }}
+                            type="button"
+                            aria-label={`Increase ${item.merchandise.product.title} quantity`}
+                            onClick={() => updateCartItem(item.merchandise.id, "plus")}
                             className="p-2 hover:bg-gray-900 transition-colors"
                           >
                             <Plus className="h-3 w-3" />
@@ -127,10 +95,11 @@ export default function CartModal() {
                         </div>
 
                         <button
-                          onClick={() => {
-                            updateCartItem(item.merchandise.id, "delete");
-                            removeItem(null, item.merchandise.id);
-
+                          type="button"
+                          aria-label={`Remove ${item.merchandise.product.title} from cart`}
+                          onClick={async () => {
+                            const removed = await updateCartItem(item.merchandise.id, "delete");
+                            if (!removed) return;
                             // Track cart item removed event
                             posthog.capture("cart_item_removed", {
                               price: item.cost.totalAmount.amount,
@@ -206,5 +175,25 @@ export default function CartModal() {
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+export function CartTrigger() {
+  const { cart, setIsOpen } = useCart();
+
+  return (
+    <button
+      type="button"
+      className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-gray-800 hover:border-[#7CFC00] transition-colors cursor-pointer bg-transparent p-0"
+      aria-label="Open cart"
+      onClick={() => setIsOpen(true)}
+    >
+      <ShoppingBag className="h-5 w-5" />
+      {cart?.totalQuantity ? (
+        <span className="absolute -right-2 -top-2 h-5 w-5 rounded-full bg-[#7CFC00] text-[11px] font-bold text-black flex items-center justify-center">
+          {cart.totalQuantity}
+        </span>
+      ) : null}
+    </button>
   );
 }
