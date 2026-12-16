@@ -26,8 +26,10 @@ function AcceptInvitation() {
       ),
     retry: false,
   });
-  // Only a 404 means the link is dead; anything else (a network blip) can be retried.
-  const inviteMissing = (inviteError as { statusCode?: number } | null)?.statusCode === 404;
+  // A 4xx (unknown or malformed token) means the link is dead; anything else (a network blip
+  // or 5xx) can be retried.
+  const inviteStatus = (inviteError as { statusCode?: number } | null)?.statusCode;
+  const inviteMissing = inviteStatus !== undefined && inviteStatus >= 400 && inviteStatus < 500;
   // People migrated from the old site already have an account (and often no password):
   // lead them to sign in with an email code instead of a sign-up that would fail.
   useEffect(() => {
@@ -75,21 +77,31 @@ function AcceptInvitation() {
       ) : (
         <>
           {invite?.valid ? (
-            <p className="mt-4 text-gray-400">
-              {invite.hasAccount ? (
-                <>
-                  <span className="text-white">{invite.email}</span> already has a Dead Party
-                  account. Sign in, then choose{" "}
-                  <span className="text-white">Continue with Email Code</span>. We&rsquo;ll email
-                  you a code, so you don&rsquo;t need a password.
-                </>
-              ) : (
-                <>
-                  Create your account with <span className="text-white">{invite.email}</span> to
-                  accept this invitation.
-                </>
-              )}
-            </p>
+            <>
+              <p className="mt-4 text-gray-400">
+                {invite.hasAccount ? (
+                  <>
+                    <span className="text-white">{invite.email}</span> already has a Dead Party
+                    account. Sign in, then choose{" "}
+                    <span className="text-white">Continue with Email Code</span>. We&rsquo;ll email
+                    you a code, so you don&rsquo;t need a password.
+                  </>
+                ) : (
+                  <>
+                    Create your account with <span className="text-white">{invite.email}</span> to
+                    accept this invitation.
+                  </>
+                )}
+              </p>
+              <AuthForm mode={mode} />
+              <button
+                type="button"
+                className="mt-5 text-sm text-gray-400"
+                onClick={() => setMode(mode === "sign-up" ? "sign-in" : "sign-up")}
+              >
+                {mode === "sign-up" ? "Already have an account? Sign in" : "Create an account"}
+              </button>
+            </>
           ) : (
             <p className="mt-4 text-gray-400">
               We couldn&rsquo;t check this invitation.{" "}
@@ -102,14 +114,6 @@ function AcceptInvitation() {
               </button>
             </p>
           )}
-          <AuthForm mode={mode} />
-          <button
-            type="button"
-            className="mt-5 text-sm text-gray-400"
-            onClick={() => setMode(mode === "sign-up" ? "sign-in" : "sign-up")}
-          >
-            {mode === "sign-up" ? "Already have an account? Sign in" : "Create an account"}
-          </button>
         </>
       )}
       {message ? (
