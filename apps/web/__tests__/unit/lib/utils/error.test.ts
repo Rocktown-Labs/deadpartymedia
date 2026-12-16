@@ -13,6 +13,13 @@ describe("getErrorMessage", () => {
     );
   });
 
+  it("ignores HTML error pages", () => {
+    const error = Object.assign(new Error("502 Bad Gateway"), {
+      detail: { data: "<html><body>Bad gateway</body></html>" },
+    });
+    expect(getErrorMessage(error, "Failed")).toBe("502 Bad Gateway");
+  });
+
   it("falls back to the error message, then the fallback", () => {
     expect(getErrorMessage(new Error("Boom"), "Failed")).toBe("Boom");
     expect(getErrorMessage({}, "Failed")).toBe("Failed");

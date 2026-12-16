@@ -39,7 +39,8 @@ export function getApiErrorBody(error: unknown): string | undefined {
     return undefined;
   }
   const data = (error as { detail?: { data?: unknown } }).detail?.data;
-  if (typeof data === "string" && data.trim().length > 0) {
+  // Plain-text bodies only: an HTML error page from a proxy is not a message.
+  if (typeof data === "string" && data.trim().length > 0 && !data.trimStart().startsWith("<")) {
     return data;
   }
   if (typeof data === "object" && data !== null) {
