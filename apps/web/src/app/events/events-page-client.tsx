@@ -5,7 +5,12 @@ import { ShowsTable } from "@/components/events/shows-table";
 import { SubmitShowModal } from "@/components/events/submit-show-modal";
 import { PageTitleHeader } from "@/components/page-title-header";
 import { useEvents } from "@/lib/api/events";
-import { isActiveEventDate, isPastEventDateKey } from "@/lib/events/date-state";
+import {
+  formatEventTime,
+  isActiveEventDate,
+  isPastEventDateKey,
+  parseEventDate,
+} from "@/lib/events/date-state";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 
@@ -164,7 +169,8 @@ export default function EventsPage() {
                             </div>
                             <div className="flex items-center">
                               <Clock className="w-4 h-4 mr-2 text-zinc-500" />
-                              {new Date(event.date).toLocaleDateString()} at {event.time}
+                              {parseEventDate(event.date).toLocaleDateString()} at{" "}
+                              {formatEventTime(event.time)}
                             </div>
                           </div>
                           {event.artists && event.artists.length > 0 && (

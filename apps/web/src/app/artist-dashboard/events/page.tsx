@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { Calendar, ExternalLink, MapPin } from "lucide-react";
 
 import { format } from "date-fns";
+import { parseEventDate } from "@/lib/events/date-state";
 
 export default function ArtistEventsPage() {
   const { data: artist, isLoading: artistLoading } = useCurrentUserArtist();
@@ -132,7 +133,7 @@ export default function ArtistEventsPage() {
                     <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500">
                       <div className="flex items-center gap-1">
                         <Calendar className="w-3 h-3" />
-                        <span>{format(new Date(event.date), "PPP")}</span>
+                        <span>{format(parseEventDate(event.date), "PPP")}</span>
                       </div>
                       <div className="flex items-center gap-1">
                         <MapPin className="w-3 h-3" />

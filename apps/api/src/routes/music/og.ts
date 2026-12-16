@@ -11,6 +11,8 @@ import { getMusicDb as getDb } from "../../db";
 import type { AppEnv, Bindings } from "../../bindings";
 
 import { getImageUrl, getSiteDefaults } from "../../lib/og-image";
+import { parseEventDate } from "../../lib/date-state";
+import { extractMusicMediaKey } from "../../lib/r2";
 
 const SITE_NAME = "Dead Party Media";
 
@@ -179,7 +181,7 @@ async function getOgImageData(env: Bindings, type: string, slug: string): Promis
       if (!event) {
         return null;
       }
-      const eventDate = event.date ? new Date(event.date).toLocaleDateString() : "";
+      const eventDate = event.date ? parseEventDate(event.date).toLocaleDateString() : "";
       return {
         date: eventDate,
         description: event.description || `${event.venue}, ${event.location}`,
@@ -249,38 +251,6 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
   return btoa(binary);
-}
-
-function extractMusicMediaKey(env: Bindings, imageUrl: string): string | null {
-  if (env.MUSIC_MEDIA_URL) {
-    const base = env.MUSIC_MEDIA_URL.replace(/\/$/, "");
-    if (imageUrl.startsWith(`${base}/`)) {
-      return imageUrl.slice(base.length + 1);
-    }
-  }
-  try {
-    const parsed = new URL(imageUrl);
-    const knownHosts = new Set<string>();
-    for (const candidate of [env.WEB_APP_URL, ...env.TRUSTED_ORIGINS.split(",")]) {
-      const trimmed = candidate.trim();
-      if (!trimmed) continue;
-      try {
-        knownHosts.add(new URL(trimmed).host);
-      } catch {
-        // Ignore malformed origins.
-      }
-    }
-    if (!knownHosts.has(parsed.host)) return null;
-    if (parsed.pathname.startsWith("/api/media/")) {
-      return parsed.pathname.slice("/api/media/".length);
-    }
-    if (parsed.pathname.startsWith("/media/")) {
-      return parsed.pathname.slice("/media/".length);
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 async function resolveOgBackgroundImage(env: Bindings, imageUrl: string): Promise<string> {

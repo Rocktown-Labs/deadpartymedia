@@ -27,7 +27,7 @@ export function SubmitShowModal({ isOpen, onClose }: SubmitShowModalProps) {
   const [formData, setFormData] = useState({
     title: "",
     date: "",
-    time: "7:00 PM",
+    time: "19:00",
     venue: "",
     location: "Little Rock, AR",
     artists: "",
@@ -141,10 +141,9 @@ export function SubmitShowModal({ isOpen, onClose }: SubmitShowModalProps) {
                   Doors / Start Time
                 </label>
                 <input
-                  type="text"
+                  type="time"
                   value={formData.time}
                   onChange={(e) => setFormData({ ...formData, time: e.target.value })}
-                  placeholder="e.g. 7:00 PM"
                   className="w-full px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-sm text-white focus:border-[#7CFC00] focus:outline-none"
                 />
               </div>
@@ -222,17 +221,31 @@ export function SubmitShowModal({ isOpen, onClose }: SubmitShowModalProps) {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1">
-                Flyer Image URL or Instagram Event Link
-              </label>
-              <input
-                type="url"
-                value={formData.socialLink}
-                onChange={(e) => setFormData({ ...formData, socialLink: e.target.value })}
-                placeholder="https://instagram.com/p/... or image link"
-                className="w-full px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-sm text-white focus:border-[#7CFC00] focus:outline-none"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1">
+                  Flyer Image URL
+                </label>
+                <input
+                  type="url"
+                  value={formData.flyerUrl}
+                  onChange={(e) => setFormData({ ...formData, flyerUrl: e.target.value })}
+                  placeholder="https://.../flyer.jpg"
+                  className="w-full px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-sm text-white focus:border-[#7CFC00] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1">
+                  Instagram / Event Link
+                </label>
+                <input
+                  type="url"
+                  value={formData.socialLink}
+                  onChange={(e) => setFormData({ ...formData, socialLink: e.target.value })}
+                  placeholder="https://instagram.com/p/..."
+                  className="w-full px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-sm text-white focus:border-[#7CFC00] focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="pt-4 flex justify-end gap-3 border-t border-zinc-800">

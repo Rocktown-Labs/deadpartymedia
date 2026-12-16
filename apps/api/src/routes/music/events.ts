@@ -12,6 +12,8 @@ import { getMusicDb as getDb } from "../../db";
 
 import { getLocalDateKey } from "../../lib/date-state";
 
+import { normalizeEventTime, parseLineup } from "../../lib/event-submission";
+
 import { ensureUniqueSlug, generateSlug } from "../../lib/slug";
 
 import { clampInt, safeHttpUrl, truncateText } from "../../lib/security";
@@ -178,7 +180,7 @@ export const musicEventsRoutes = new Hono<AppEnv>()
         flyerUrl,
         image,
         price,
-        artists,
+        artists: lineupText,
         socialLink,
         notes,
       } = body;
@@ -213,7 +215,7 @@ export const musicEventsRoutes = new Hono<AppEnv>()
 
       const fullDescription = [
         description,
-        artists ? `Lineup / Artists: ${artists}` : null,
+        lineupText ? `Lineup / Artists: ${lineupText}` : null,
         socialLink ? `Social / Info Link: ${socialLink}` : null,
         notes ? `Notes: ${notes}` : null,
       ]
@@ -233,11 +235,31 @@ export const musicEventsRoutes = new Hono<AppEnv>()
           slug,
           status: "draft",
           ticketLink: safeTicketLink,
-          time: typeof time === "string" ? truncateText(time, 50) : "7:00 PM",
+          time: normalizeEventTime(time) ?? "19:00",
           title: truncateText(String(title).trim(), 255),
           venue: truncateText(String(venue).trim(), 255),
         })
         .returning();
+
+      // Link lineup names that match existing artist profiles (case-insensitive). This is
+      // best-effort: the show is already saved, so a failure here must not turn into a 500.
+      const lineup = parseLineup(lineupText);
+      if (newEvent && lineup.length > 0) {
+        try {
+          const wanted = new Set(lineup.map((name) => name.toLowerCase()));
+          const matched = (
+            await db.select({ id: artists.id, name: artists.name }).from(artists)
+          ).filter((artist) => wanted.has(artist.name.trim().toLowerCase()));
+          if (matched.length > 0) {
+            await db
+              .insert(eventArtists)
+              .values(matched.map((artist) => ({ artistId: artist.id, eventId: newEvent.id })))
+              .onConflictDoNothing();
+          }
+        } catch (error) {
+          console.error("[api] create_event lineup link:", error);
+        }
+      }
 
       return c.json({ event: newEvent, success: true }, 201);
     } catch (error) {

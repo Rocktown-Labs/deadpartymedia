@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { SpotifyArtist } from "@/lib/api/artists";
 import { useArtists } from "@/lib/api/artists";
 import { validateImageFile } from "@/lib/upload";
+import { getErrorMessage } from "@/lib/utils/error";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Upload, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -187,7 +188,7 @@ export default function EventFlyerImportClient({
   };
 
   const failItem = (itemId: string, error: unknown, fallbackMessage: string) => {
-    const message = error instanceof Error ? error.message : fallbackMessage;
+    const message = getErrorMessage(error, fallbackMessage);
     updateItem(itemId, (item) => ({
       ...item,
       error: message,
@@ -208,7 +209,7 @@ export default function EventFlyerImportClient({
     } catch (error) {
       updateItem(itemId, (item) => ({
         ...item,
-        error: error instanceof Error ? error.message : "Failed to analyze flyer",
+        error: getErrorMessage(error, "Failed to analyze flyer"),
         status: "failed",
       }));
     }
@@ -349,7 +350,7 @@ export default function EventFlyerImportClient({
           : "Upcoming event published.",
       );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to create event");
+      toast.error(getErrorMessage(error, "Failed to create event"));
     }
   };
 

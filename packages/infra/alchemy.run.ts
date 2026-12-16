@@ -163,7 +163,9 @@ export const api = Cloudflare.Worker("api", {
       }),
     ),
     AI: Cloudflare.Workers.AI(),
-    AI_MODEL: Config.String("AI_MODEL").pipe(Config.withDefault("@cf/zai-org/glm-5.3-flash")),
+    AI_MODEL: Config.String("AI_MODEL").pipe(
+      Config.withDefault("@cf/meta/llama-4-scout-17b-16e-instruct"),
+    ),
     GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID").pipe(Config.withDefault("")),
     GOOGLE_CLIENT_SECRET: Config.Redacted("GOOGLE_CLIENT_SECRET").pipe(Config.withDefault("")),
     EMAIL: Cloudflare.Email.SendEmail("EMAIL"),

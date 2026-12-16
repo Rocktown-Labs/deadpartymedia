@@ -106,7 +106,8 @@ export default function ArtistProfilePage() {
       await updateArtist.mutateAsync({
         bio: validated.bio,
         genre: validated.genre,
-        image: imageFile || validated.image,
+        // Only send an image when a new one was picked; omitting it keeps the current photo.
+        image: imageFile ?? undefined,
         instagram: validated.instagram || "",
         location: validated.location,
         name: validated.name,
@@ -325,7 +326,7 @@ export default function ArtistProfilePage() {
                           </Label>
                           <Input
                             id="instagram"
-                            type="url"
+                            type="text"
                             value={instagram}
                             onChange={(e) => {
                               setInstagram(e.target.value);
@@ -334,7 +335,7 @@ export default function ArtistProfilePage() {
                               }
                             }}
                             className={`mt-1 bg-[#0A0A0A] border-gray-700 text-white ${errors.instagram ? "border-red-500" : ""}`}
-                            placeholder="https://instagram.com/..."
+                            placeholder="@yourband or https://instagram.com/..."
                           />
                           {errors.instagram && (
                             <p className="mt-1 text-sm text-red-500">{errors.instagram}</p>

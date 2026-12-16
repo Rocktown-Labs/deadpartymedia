@@ -17,3 +17,15 @@ export function isActiveEventDate(eventDate: string, now = new Date()) {
 export function isPastEventDateKey(eventDate: string, now = new Date()) {
   return eventDate < getLocalDateKey(now);
 }
+
+/**
+ * Parse an event's date-only key ("YYYY-MM-DD") as local midnight. `new Date("2026-08-06")`
+ * is UTC midnight, which renders as the previous day anywhere west of UTC.
+ */
+export function parseEventDate(eventDate: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(eventDate);
+  if (!match) {
+    return new Date(eventDate);
+  }
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}

@@ -128,3 +128,47 @@ export function normalizeStoredPostContent(rawContent: string): NormalizedPostCo
     tiptapDoc: null,
   };
 }
+
+const PLACEHOLDER_EXCERPT = /^\s*(?:\[?(?:\.{3}|…|&hellip;)\]?)?\s*$/;
+
+/** WordPress imports left some excerpts empty or as a bare "..." / "[…]". */
+export function isPlaceholderExcerpt(excerpt: string | null | undefined) {
+  return PLACEHOLDER_EXCERPT.test(excerpt ?? "");
+}
+
+function collectText(node: unknown, out: string[]) {
+  if (!isObject(node)) {
+    return;
+  }
+  if (node.type === "text" && typeof node.text === "string") {
+    out.push(node.text);
+  }
+  if (Array.isArray(node.content)) {
+    for (const child of node.content) {
+      collectText(child, out);
+    }
+    if (node.type === "paragraph" || node.type === "heading") {
+      out.push(" ");
+    }
+  }
+}
+
+/** A plain-text excerpt (cut at a word boundary) from stored post content. */
+export function deriveExcerpt(rawContent: string, maxLength = 180) {
+  const { tiptapDoc, editorValue } = normalizeStoredPostContent(rawContent);
+  let text: string;
+  if (tiptapDoc) {
+    const parts: string[] = [];
+    collectText(tiptapDoc, parts);
+    text = parts.join("");
+  } else {
+    text = String(editorValue).replaceAll(/<[^>]*>/g, " ");
+  }
+  text = text.replaceAll(/\s+/g, " ").trim();
+  if (text.length <= maxLength) {
+    return text;
+  }
+  const cut = text.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:!?-]+$/, "")}…`;
+}

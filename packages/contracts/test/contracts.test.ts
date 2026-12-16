@@ -57,3 +57,24 @@ describe("contracts: venue schema", () => {
     expect(result.data.state).toBe("AR");
   });
 });
+
+describe("contracts: artist instagram", () => {
+  const base = { bio: "Bio", genre: "OTHER" as const, location: "Cabot, AR", name: "COPERN" };
+
+  it("turns a bare or @ handle into the profile URL", () => {
+    expect(artistSchema.parse({ ...base, instagram: "copern_band" }).instagram).toBe(
+      "https://instagram.com/copern_band",
+    );
+    expect(artistSchema.parse({ ...base, instagram: "@copern_band" }).instagram).toBe(
+      "https://instagram.com/copern_band",
+    );
+  });
+
+  it("keeps URLs, clears empty, rejects junk", () => {
+    expect(artistSchema.parse({ ...base, instagram: "https://instagram.com/x" }).instagram).toBe(
+      "https://instagram.com/x",
+    );
+    expect(artistSchema.parse({ ...base, instagram: "" }).instagram).toBeUndefined();
+    expect(artistSchema.safeParse({ ...base, instagram: "not a handle!" }).success).toBe(false);
+  });
+});

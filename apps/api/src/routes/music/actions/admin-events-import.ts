@@ -12,6 +12,7 @@ import type { AppEnv } from "../../../bindings";
 import { getMusicDb } from "../../../db";
 import { formFields } from "../../../lib/form-fields";
 import { hasMusicRole } from "../../../lib/music-access";
+import { extractMusicMediaKey, inferMediaTypeFromKey, loadMusicMediaObject } from "../../../lib/r2";
 import {
   getImportedEventStatus,
   isPastEventDate,
@@ -114,6 +115,24 @@ export function AdminEventsImportActions(c: Context<AppEnv>) {
       });
     }
     const model = getWorkersAiModel(c.env);
+    // Read our own uploads from R2: fetching our own public URL from the
+    // Worker fails with a Cloudflare 522, so never fall back to it.
+    let imagePart: { type: "file"; data: Uint8Array | URL; mediaType: string };
+    if (extractMusicMediaKey(c.env, imageUrl)) {
+      const stored = await loadMusicMediaObject(c.env, imageUrl);
+      if (!stored) {
+        throw new HTTPException(404, {
+          message: "The uploaded flyer could not be found in storage. Upload it again.",
+        });
+      }
+      imagePart = { data: stored.data, mediaType: stored.mediaType ?? "image/jpeg", type: "file" };
+    } else {
+      imagePart = {
+        data: new URL(imageUrl),
+        mediaType: inferMediaTypeFromKey(new URL(imageUrl).pathname) ?? "image/jpeg",
+        type: "file",
+      };
+    }
     const currentYear = new Date().getFullYear();
     const { object } = await generateObject({
       model,
@@ -136,10 +155,7 @@ Use date as YYYY-MM-DD and time as 24-hour HH:mm. Use an empty string for time i
 Infer a concise title from the headliner/event name and venue when no formal title exists.
 Use genre OTHER unless the flyer clearly indicates a music genre.`,
             },
-            {
-              type: "image",
-              image: imageUrl,
-            },
+            imagePart,
           ],
         },
       ],

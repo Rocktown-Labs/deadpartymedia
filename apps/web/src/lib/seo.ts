@@ -3,6 +3,7 @@ import type { PageMetadata as Metadata } from "@/lib/page-head";
 import type { Article } from "./api/articles";
 import type { Artist } from "./api/artists";
 import type { Event } from "./api/events";
+import { parseEventDate } from "./events/date-state";
 
 const SITE_URL = import.meta.env.VITE_SITE_URL || "https://www.deadpartymedia.com";
 const DEFAULT_OG_IMAGE = `${SITE_URL}/images/dead-party-logo-og.jpg`;
@@ -195,7 +196,7 @@ export function generateEventMetadata(
   },
 ): Metadata {
   const fullTitle = `${event.title} | ${SITE_NAME}`;
-  const eventDate = event.date ? new Date(event.date).toLocaleDateString() : "";
+  const eventDate = event.date ? parseEventDate(event.date).toLocaleDateString() : "";
   const fallbackDescription = `${event.title} - ${event.venue}, ${event.location}${eventDate ? ` on ${eventDate}` : ""}`;
   const description = sanitizeDescription(event.description, fallbackDescription);
   // Use dynamic OG image, fallback to event image or default

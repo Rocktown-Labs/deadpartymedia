@@ -1,12 +1,25 @@
+import { useCurrentUserArtist } from "@/lib/api/artists";
+import { profileCompleteness } from "@/lib/utils/dashboard";
 import { useMusicSession } from "@/lib/auth-client";
 
 import { Link } from "@tanstack/react-router";
-import { BarChart3, Calendar, Disc, Edit, Eye, FileText, TrendingUp, Users } from "lucide-react";
+import { BarChart3, Calendar, Disc, Edit, Eye, FileText, TrendingUp } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
+function formatCount(value: number | undefined) {
+  if (value === undefined) {
+    return "–";
+  }
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1, notation: "compact" }).format(
+    value,
+  );
+}
+
 export default function ArtistDashboardPage() {
   const { session: user } = useMusicSession();
+  const { data: artist, isLoading } = useCurrentUserArtist();
+  const stat = (value: number | undefined) => (isLoading ? "–" : formatCount(value ?? 0));
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] text-white">
@@ -25,23 +38,23 @@ export default function ArtistDashboardPage() {
               <div className="flex items-center justify-between mb-4">
                 <BarChart3 className="w-8 h-8 text-[#7CFC00]" />
               </div>
-              <div className="text-3xl font-black mb-1">1.2K</div>
+              <div className="text-3xl font-black mb-1">{stat(artist?.profile_views)}</div>
               <div className="text-sm text-gray-400">Profile Views</div>
             </div>
 
             <div className="bg-[#111111] border border-gray-800 rounded-lg p-6">
               <div className="flex items-center justify-between mb-4">
-                <Users className="w-8 h-8 text-[#9400D3]" />
+                <Calendar className="w-8 h-8 text-[#9400D3]" />
               </div>
-              <div className="text-3xl font-black mb-1">342</div>
-              <div className="text-sm text-gray-400">Followers</div>
+              <div className="text-3xl font-black mb-1">{stat(artist?.event_count)}</div>
+              <div className="text-sm text-gray-400">Shows</div>
             </div>
 
             <div className="bg-[#111111] border border-gray-800 rounded-lg p-6">
               <div className="flex items-center justify-between mb-4">
                 <TrendingUp className="w-8 h-8 text-[#7CFC00]" />
               </div>
-              <div className="text-3xl font-black mb-1">3</div>
+              <div className="text-3xl font-black mb-1">{stat(artist?.article_count)}</div>
               <div className="text-sm text-gray-400">Articles</div>
             </div>
 
@@ -49,7 +62,9 @@ export default function ArtistDashboardPage() {
               <div className="flex items-center justify-between mb-4">
                 <Eye className="w-8 h-8 text-[#9400D3]" />
               </div>
-              <div className="text-3xl font-black mb-1">89%</div>
+              <div className="text-3xl font-black mb-1">
+                {isLoading ? "–" : `${profileCompleteness(artist)}%`}
+              </div>
               <div className="text-sm text-gray-400">Profile Complete</div>
             </div>
           </div>

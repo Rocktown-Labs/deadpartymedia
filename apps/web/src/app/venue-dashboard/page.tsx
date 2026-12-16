@@ -22,6 +22,7 @@ import {
   Phone,
   Plus,
 } from "lucide-react";
+import { formatEventTime, parseEventDate } from "@/lib/events/date-state";
 
 export default function VenueDashboardPage({
   data,
@@ -206,13 +207,13 @@ export default function VenueDashboardPage({
                           </div>
                           <div className="text-xs text-zinc-400 flex items-center gap-3">
                             <span>
-                              {new Date(evt.date).toLocaleDateString("en-US", {
+                              {parseEventDate(evt.date).toLocaleDateString("en-US", {
                                 month: "short",
                                 day: "numeric",
                                 year: "numeric",
                               })}
                             </span>
-                            {evt.time && <span>• {evt.time}</span>}
+                            {evt.time && <span>• {formatEventTime(evt.time)}</span>}
                             <span>• {evt.genre}</span>
                           </div>
                         </div>
