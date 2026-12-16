@@ -214,4 +214,21 @@ describe("scoped native invitations", () => {
         ),
     ).toEqual(before);
   });
+  it("tells the invitation page whether the invited email already has an account", async () => {
+    const token = "lookup-" + crypto.randomUUID();
+    await invite(token);
+    const found = await client().music.invitations[":token"].$get({ param: { token } });
+    expect(found.status).toBe(200);
+    expect(await found.json()).toMatchObject({
+      email: recipient.email.toLowerCase(),
+      expired: false,
+      hasAccount: true,
+      role: "writer",
+      valid: true,
+    });
+    const missing = await client().music.invitations[":token"].$get({
+      param: { token: "missing-" + crypto.randomUUID() },
+    });
+    expect(missing.status).toBe(404);
+  });
 });

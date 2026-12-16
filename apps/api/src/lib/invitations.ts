@@ -40,7 +40,7 @@ export async function sendInvitation(
     from: env.MAIL_FROM,
     to: input.email,
     subject: `Your invitation to ${title}`,
-    text: `You have been invited to ${title} as ${input.role}. Accept your invitation: ${url}\nThis invitation expires in seven days.`,
+    text: `You have been invited to ${title} as ${input.role}. Accept your invitation: ${url}\n\nAlready have an account, including one from the old site? Choose Sign in, then "Continue with Email Code". We will email you a code, so you do not need a password.\n\nThis invitation expires in seven days.`,
   });
   await db.batch([
     db

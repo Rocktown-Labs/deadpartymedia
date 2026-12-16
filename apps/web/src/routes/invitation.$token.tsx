@@ -1,9 +1,10 @@
 import { AuthForm } from "@/components/auth";
 import { musicSessionKey, useMusicSession } from "@/lib/auth-client";
 import { createMusicClient, readResponse } from "@dpmedia/api-client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getErrorMessage } from "@/lib/utils/error";
 
 export const Route = createFileRoute("/invitation/$token")({ component: AcceptInvitation });
 function AcceptInvitation() {
@@ -12,6 +13,21 @@ function AcceptInvitation() {
   const { session } = useMusicSession();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-up");
+  const { data: invite, isError: inviteMissing } = useQuery({
+    queryKey: ["music", "invitation", token],
+    queryFn: () =>
+      readResponse(
+        createMusicClient("/api/rpc/music").invitations[":token"].$get({ param: { token } }),
+      ),
+    retry: false,
+  });
+  // People migrated from the old site already have an account (and often no password):
+  // lead them to sign in with an email code instead of a sign-up that would fail.
+  useEffect(() => {
+    if (invite?.valid && invite.hasAccount) {
+      setMode("sign-in");
+    }
+  }, [invite]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   return (
@@ -34,7 +50,7 @@ function AcceptInvitation() {
                 await router.invalidate();
                 setMessage("Invitation accepted. Your account now has access.");
               } catch (error) {
-                setMessage(error instanceof Error ? error.message : "Could not accept invitation");
+                setMessage(getErrorMessage(error, "Could not accept invitation"));
               } finally {
                 setPending(false);
               }
@@ -43,8 +59,29 @@ function AcceptInvitation() {
             Accept invitation
           </button>
         </>
+      ) : inviteMissing || (invite?.valid && invite.expired) ? (
+        <p className="mt-4 text-gray-400">
+          This invitation link is no longer valid. Ask a Dead Party admin to resend it.
+        </p>
       ) : (
         <>
+          {invite?.valid ? (
+            <p className="mt-4 text-gray-400">
+              {invite.hasAccount ? (
+                <>
+                  <span className="text-white">{invite.email}</span> already has a Dead Party
+                  account. Sign in, then choose{" "}
+                  <span className="text-white">Continue with Email Code</span>. We&rsquo;ll email
+                  you a code, so you don&rsquo;t need a password.
+                </>
+              ) : (
+                <>
+                  Create your account with <span className="text-white">{invite.email}</span> to
+                  accept this invitation.
+                </>
+              )}
+            </p>
+          ) : null}
           <AuthForm mode={mode} />
           <button
             type="button"
