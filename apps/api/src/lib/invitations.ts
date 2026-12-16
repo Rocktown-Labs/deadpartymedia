@@ -1,7 +1,7 @@
 import { createIdentityDatabase } from "@dpmedia/auth";
 import { isAppRole } from "@dpmedia/auth/roles";
-import { invitation } from "@dpmedia/auth/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { invitation, user } from "@dpmedia/auth/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import type { Bindings } from "../bindings";
 export async function hashInvitationToken(token: string) {
@@ -55,4 +55,39 @@ export async function sendInvitation(
     db.insert(invitation).values(values),
   ]);
   return { id, url };
+}
+
+/**
+ * Public invitation lookup for the invitation page (the token is the secret). Says which email
+ * the invite is for and whether that email already has an account: people migrated from Clerk
+ * do, often with no password, so the page leads them to sign in with an email code.
+ */
+export async function lookupInvitation(env: Bindings, app: "arts" | "music", token: string) {
+  const db = createIdentityDatabase(env.AUTH_DB);
+  const [record] = await db
+    .select()
+    .from(invitation)
+    .where(
+      and(
+        eq(invitation.app, app),
+        eq(invitation.tokenHash, await hashInvitationToken(token)),
+        isNull(invitation.acceptedAt),
+      ),
+    )
+    .limit(1);
+  if (!record) {
+    return null;
+  }
+  const [account] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(sql`lower(${user.email})`, record.email.toLowerCase()))
+    .limit(1);
+  return {
+    email: record.email,
+    expired: record.expiresAt <= new Date(),
+    hasAccount: Boolean(account),
+    role: record.role,
+    valid: true as const,
+  };
 }

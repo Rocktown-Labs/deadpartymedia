@@ -13,7 +13,12 @@ function AcceptInvitation() {
   const { session } = useMusicSession();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-up");
-  const { data: invite, isError: inviteMissing } = useQuery({
+  const {
+    data: invite,
+    error: inviteError,
+    isPending: inviteChecking,
+    refetch: recheckInvite,
+  } = useQuery({
     queryKey: ["music", "invitation", token],
     queryFn: () =>
       readResponse(
@@ -21,6 +26,8 @@ function AcceptInvitation() {
       ),
     retry: false,
   });
+  // Only a 404 means the link is dead; anything else (a network blip) can be retried.
+  const inviteMissing = (inviteError as { statusCode?: number } | null)?.statusCode === 404;
   // People migrated from the old site already have an account (and often no password):
   // lead them to sign in with an email code instead of a sign-up that would fail.
   useEffect(() => {
@@ -59,6 +66,8 @@ function AcceptInvitation() {
             Accept invitation
           </button>
         </>
+      ) : inviteChecking ? (
+        <p className="mt-4 text-gray-400">Checking your invitation…</p>
       ) : inviteMissing || (invite?.valid && invite.expired) ? (
         <p className="mt-4 text-gray-400">
           This invitation link is no longer valid. Ask a Dead Party admin to resend it.
@@ -81,7 +90,18 @@ function AcceptInvitation() {
                 </>
               )}
             </p>
-          ) : null}
+          ) : (
+            <p className="mt-4 text-gray-400">
+              We couldn&rsquo;t check this invitation.{" "}
+              <button
+                type="button"
+                className="text-white underline"
+                onClick={() => recheckInvite()}
+              >
+                Try again
+              </button>
+            </p>
+          )}
           <AuthForm mode={mode} />
           <button
             type="button"

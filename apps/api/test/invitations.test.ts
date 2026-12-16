@@ -231,4 +231,25 @@ describe("scoped native invitations", () => {
     });
     expect(missing.status).toBe(404);
   });
+  it("looks up arts invitations separately from music", async () => {
+    const token = "arts-lookup-" + crypto.randomUUID();
+    await createIdentityDatabase(env.AUTH_DB)
+      .insert(invitation)
+      .values({
+        id: crypto.randomUUID(),
+        app: "arts",
+        email: "nobody-yet@example.test",
+        role: "artmaker",
+        tokenHash: await hashInvitationToken(token),
+        invitedBy: sender.userId,
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+    const arts = await client().arts.invitations[":token"].$get({ param: { token } });
+    expect(arts.status).toBe(200);
+    expect(arts.headers.get("cache-control")).toContain("no-store");
+    expect(await arts.json()).toMatchObject({ hasAccount: false, role: "artmaker", valid: true });
+    expect((await client().music.invitations[":token"].$get({ param: { token } })).status).toBe(
+      404,
+    );
+  });
 });

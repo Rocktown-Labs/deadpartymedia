@@ -1,10 +1,18 @@
 import { AuthForm } from "#/components/auth";
 import { artsSessionKey, useArtsSession } from "#/lib/auth-client";
 import { createArtsClient, readResponse } from "@dpmedia/api-client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+/** The API answers `{ error }`; Hono's client keeps that body in `detail.data`. */
+function getErrorMessage(error: unknown, fallback: string) {
+  const data = (error as { detail?: { data?: { error?: unknown } } } | null)?.detail?.data;
+  if (typeof data?.error === "string" && data.error) {
+    return data.error;
+  }
+  return error instanceof Error && error.message ? error.message : fallback;
+}
 export const Route = createFileRoute("/invitation/$token")({ component: AcceptInvitation });
 function AcceptInvitation() {
   const { token } = Route.useParams();
@@ -12,6 +20,26 @@ function AcceptInvitation() {
   const { session } = useArtsSession();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-up");
+  const {
+    data: invite,
+    error: inviteError,
+    isPending: inviteChecking,
+    refetch: recheckInvite,
+  } = useQuery({
+    queryKey: ["arts", "invitation", token],
+    queryFn: () =>
+      readResponse(createArtsClient("/api/arts").invitations[":token"].$get({ param: { token } })),
+    retry: false,
+  });
+  // Only a 404 means the link is dead; anything else (a network blip) can be retried.
+  const inviteMissing = (inviteError as { statusCode?: number } | null)?.statusCode === 404;
+  // People migrated from the old site already have an account (and often no password):
+  // lead them to sign in with an email code instead of a sign-up that would fail.
+  useEffect(() => {
+    if (invite?.valid && invite.hasAccount) {
+      setMode("sign-in");
+    }
+  }, [invite]);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   return (
@@ -34,7 +62,7 @@ function AcceptInvitation() {
                 await router.invalidate();
                 setMessage("Invitation accepted. Your account now has access.");
               } catch (error) {
-                setMessage(error instanceof Error ? error.message : "Could not accept invitation");
+                setMessage(getErrorMessage(error, "Could not accept invitation"));
               } finally {
                 setPending(false);
               }
@@ -43,8 +71,42 @@ function AcceptInvitation() {
             Accept invitation
           </button>
         </>
+      ) : inviteChecking ? (
+        <p className="mt-4 text-gray-400">Checking your invitation…</p>
+      ) : inviteMissing || (invite?.valid && invite.expired) ? (
+        <p className="mt-4 text-gray-400">
+          This invitation link is no longer valid. Ask a Dead Party admin to resend it.
+        </p>
       ) : (
         <>
+          {invite?.valid ? (
+            <p className="mt-4 text-gray-400">
+              {invite.hasAccount ? (
+                <>
+                  <span className="text-white">{invite.email}</span> already has a Dead Party
+                  account. Sign in, then choose{" "}
+                  <span className="text-white">Continue with Email Code</span>. We&rsquo;ll email
+                  you a code, so you don&rsquo;t need a password.
+                </>
+              ) : (
+                <>
+                  Create your account with <span className="text-white">{invite.email}</span> to
+                  accept this invitation.
+                </>
+              )}
+            </p>
+          ) : (
+            <p className="mt-4 text-gray-400">
+              We couldn&rsquo;t check this invitation.{" "}
+              <button
+                type="button"
+                className="text-white underline"
+                onClick={() => recheckInvite()}
+              >
+                Try again
+              </button>
+            </p>
+          )}
           <AuthForm mode={mode} />
           <button
             type="button"

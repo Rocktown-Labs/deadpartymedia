@@ -1,5 +1,5 @@
 import { createIdentityDatabase } from "@dpmedia/auth";
-import { invitation, membership, user } from "@dpmedia/auth/schema";
+import { invitation, membership } from "@dpmedia/auth/schema";
 import { inviteUserSchema as artsInvitationSchema } from "@dpmedia/contracts";
 import { artists, events, musicReleases, posts, users } from "@dpmedia/db/schema";
 import { zValidator } from "@hono/zod-validator";
@@ -10,7 +10,7 @@ import { z } from "zod";
 import { requireAuth, requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
 import { getMusicDb } from "../../db";
-import { sendInvitation } from "../../lib/invitations";
+import { lookupInvitation, sendInvitation } from "../../lib/invitations";
 const MUSIC_INVITE_ROLES = ["super_admin"] as const;
 
 async function tokenHash(token: string) {
@@ -47,40 +47,14 @@ export const musicInvitationsRoutes = new Hono<AppEnv>()
       })),
     });
   })
-  // Public: the token is the secret. Tells the invitation page which email the invite is for
-  // and whether that email already has an account (people migrated from Clerk do, and have no
-  // password), so the page can lead with signing in by email code instead of sign-up.
+  // Public: the token is the secret. See lookupInvitation.
   .get(
     "/invitations/:token",
     zValidator("param", z.object({ token: z.string().min(32).max(256) })),
     async (c) => {
-      const db = createIdentityDatabase(c.env.AUTH_DB);
-      const [record] = await db
-        .select()
-        .from(invitation)
-        .where(
-          and(
-            eq(invitation.app, "music"),
-            eq(invitation.tokenHash, await tokenHash(c.req.valid("param").token)),
-            isNull(invitation.acceptedAt),
-          ),
-        )
-        .limit(1);
-      if (!record) {
-        return c.json({ valid: false as const }, 404);
-      }
-      const [account] = await db
-        .select({ id: user.id })
-        .from(user)
-        .where(eq(sql`lower(${user.email})`, record.email.toLowerCase()))
-        .limit(1);
-      return c.json({
-        email: record.email,
-        expired: record.expiresAt <= new Date(),
-        hasAccount: Boolean(account),
-        role: record.role,
-        valid: true as const,
-      });
+      c.header("Cache-Control", "private, no-store");
+      const found = await lookupInvitation(c.env, "music", c.req.valid("param").token);
+      return found ? c.json(found) : c.json({ valid: false as const }, 404);
     },
   )
   .post(

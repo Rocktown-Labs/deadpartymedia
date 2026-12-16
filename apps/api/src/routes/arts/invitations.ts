@@ -8,6 +8,7 @@ import { z } from "zod";
 import { requireAuth, requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
 import { ARTS_ADMIN_ROLES } from "../../lib/arts-roles";
+import { lookupInvitation } from "../../lib/invitations";
 import { artsInvitationSchema } from "../../lib/arts-schemas";
 
 async function tokenHash(token: string) {
@@ -61,6 +62,16 @@ export const artsInvitationsRoutes = new Hono<AppEnv>()
       })),
     );
   })
+  // Public: the token is the secret. See lookupInvitation.
+  .get(
+    "/invitations/:token",
+    zValidator("param", z.object({ token: z.string().min(32).max(256) })),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const found = await lookupInvitation(c.env, "arts", c.req.valid("param").token);
+      return found ? c.json(found) : c.json({ valid: false as const }, 404);
+    },
+  )
   .post(
     "/invitations/accept",
     zValidator("json", z.object({ token: z.string().min(32).max(256) })),
