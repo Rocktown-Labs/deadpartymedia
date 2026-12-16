@@ -29,7 +29,35 @@ export function isNextRedirectError(error: unknown): boolean {
   return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
 }
 
+/**
+ * The API answers errors as `{ error: "..." }`. Hono's `parseResponse` throws a
+ * `DetailedError` whose message is only the status ("404 Not Found") and keeps
+ * that body in `detail.data`, so read the body first.
+ */
+export function getApiErrorBody(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) {
+    return undefined;
+  }
+  const data = (error as { detail?: { data?: unknown } }).detail?.data;
+  if (typeof data === "string" && data.trim().length > 0) {
+    return data;
+  }
+  if (typeof data === "object" && data !== null) {
+    const body = data as { error?: unknown; message?: unknown };
+    for (const value of [body.error, body.message]) {
+      if (typeof value === "string" && value.trim().length > 0) {
+        return value;
+      }
+    }
+  }
+  return undefined;
+}
+
 export function getErrorMessage(error: unknown, fallback: string): string {
+  const apiMessage = getApiErrorBody(error);
+  if (apiMessage) {
+    return apiMessage;
+  }
   if (error instanceof Error && error.message.trim().length > 0) {
     return error.message;
   }
