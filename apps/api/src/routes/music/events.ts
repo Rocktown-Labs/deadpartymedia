@@ -1,5 +1,5 @@
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 
 import { Hono } from "hono";
@@ -241,23 +241,23 @@ export const musicEventsRoutes = new Hono<AppEnv>()
         })
         .returning();
 
-      // Link lineup names that match existing artist profiles (case-insensitive).
+      // Link lineup names that match existing artist profiles (case-insensitive). This is
+      // best-effort: the show is already saved, so a failure here must not turn into a 500.
       const lineup = parseLineup(lineupText);
       if (newEvent && lineup.length > 0) {
-        const matched = await db
-          .select({ id: artists.id })
-          .from(artists)
-          .where(
-            inArray(
-              sql`lower(${artists.name})`,
-              lineup.map((name) => name.toLowerCase()),
-            ),
-          );
-        if (matched.length > 0) {
-          await db
-            .insert(eventArtists)
-            .values(matched.map((artist) => ({ artistId: artist.id, eventId: newEvent.id })))
-            .onConflictDoNothing();
+        try {
+          const wanted = new Set(lineup.map((name) => name.toLowerCase()));
+          const matched = (
+            await db.select({ id: artists.id, name: artists.name }).from(artists)
+          ).filter((artist) => wanted.has(artist.name.trim().toLowerCase()));
+          if (matched.length > 0) {
+            await db
+              .insert(eventArtists)
+              .values(matched.map((artist) => ({ artistId: artist.id, eventId: newEvent.id })))
+              .onConflictDoNothing();
+          }
+        } catch (error) {
+          console.error("[api] create_event lineup link:", error);
         }
       }
 

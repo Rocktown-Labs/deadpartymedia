@@ -8,7 +8,7 @@ import { Spotify } from "@/components/ui/svgs/spotify";
 import { useArtist, useArtistArticles, useArtistEvents } from "@/lib/api/artists";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import posthogClient from "posthog-js";
-import { parseEventDate } from "@/lib/events/date-state";
+import { formatEventTime, parseEventDate } from "@/lib/events/date-state";
 
 interface ArtistPageClientProps {
   slug: string;
@@ -330,7 +330,7 @@ export function ArtistPageClient({ slug }: ArtistPageClientProps) {
                             })}
                           </p>
                           <div className="mt-2 space-y-1 text-sm text-gray-500">
-                            {event.time && <p>{event.time}</p>}
+                            {event.time && <p>{formatEventTime(event.time)}</p>}
                             {event.venue && <p>{event.venue}</p>}
                             {event.location && <p>{event.location}</p>}
                           </div>

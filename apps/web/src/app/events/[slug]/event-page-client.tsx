@@ -12,7 +12,7 @@ import {
 import { MerchCarousel } from "@/components/merch/merch-carousel";
 import { EventStructuredData } from "@/components/seo/structured-data";
 import { useEvent } from "@/lib/api/events";
-import { isPastEventDateKey, parseEventDate } from "@/lib/events/date-state";
+import { formatEventTime, isPastEventDateKey, parseEventDate } from "@/lib/events/date-state";
 import { useVenues } from "@/lib/api/venues";
 import { isSafeHttpUrl } from "@/lib/security";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
@@ -205,7 +205,7 @@ export function EventPageClient({ slug }: EventPageClientProps) {
                       <div className="flex items-start gap-3">
                         <Clock className="w-5 h-5 text-[#7CFC00] mt-0.5 shrink-0" />
                         <div>
-                          <p className="font-medium">{event.time}</p>
+                          <p className="font-medium">{formatEventTime(event.time)}</p>
                         </div>
                       </div>
 

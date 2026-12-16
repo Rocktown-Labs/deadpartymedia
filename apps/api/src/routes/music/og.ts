@@ -11,6 +11,7 @@ import { getMusicDb as getDb } from "../../db";
 import type { AppEnv, Bindings } from "../../bindings";
 
 import { getImageUrl, getSiteDefaults } from "../../lib/og-image";
+import { parseEventDate } from "../../lib/date-state";
 import { extractMusicMediaKey } from "../../lib/r2";
 
 const SITE_NAME = "Dead Party Media";
@@ -180,7 +181,7 @@ async function getOgImageData(env: Bindings, type: string, slug: string): Promis
       if (!event) {
         return null;
       }
-      const eventDate = event.date ? new Date(event.date).toLocaleDateString() : "";
+      const eventDate = event.date ? parseEventDate(event.date).toLocaleDateString() : "";
       return {
         date: eventDate,
         description: event.description || `${event.venue}, ${event.location}`,

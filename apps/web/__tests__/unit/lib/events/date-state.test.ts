@@ -1,4 +1,5 @@
 import {
+  formatEventTime,
   getLocalDateKey,
   isActiveEventDate,
   isPastEventDateKey,
@@ -34,5 +35,19 @@ describe(parseEventDate, () => {
 
   it("falls back to Date parsing for anything else", () => {
     expect(parseEventDate("2026-08-06T20:00:00Z").toISOString()).toBe("2026-08-06T20:00:00.000Z");
+  });
+});
+
+describe("formatEventTime", () => {
+  it("formats stored 24-hour times for display", () => {
+    expect(formatEventTime("19:00")).toBe("7:00 PM");
+    expect(formatEventTime("00:30")).toBe("12:30 AM");
+    expect(formatEventTime("12:05")).toBe("12:05 PM");
+  });
+
+  it("passes legacy text and empty values through", () => {
+    expect(formatEventTime("7:00 PM")).toBe("7:00 PM");
+    expect(formatEventTime("Doors at 8")).toBe("Doors at 8");
+    expect(formatEventTime(null)).toBe("");
   });
 });
