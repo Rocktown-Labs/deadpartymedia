@@ -85,7 +85,7 @@ const EXTENSION_MEDIA_TYPES: Record<string, string> = {
   webp: "image/webp",
 };
 
-function inferMediaTypeFromKey(key: string): string | undefined {
+export function inferMediaTypeFromKey(key: string): string | undefined {
   const extension = key.split(".").pop()?.toLowerCase() ?? "";
   return EXTENSION_MEDIA_TYPES[extension];
 }
