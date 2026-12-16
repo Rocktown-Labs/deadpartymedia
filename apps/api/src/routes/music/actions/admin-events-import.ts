@@ -12,6 +12,7 @@ import type { AppEnv } from "../../../bindings";
 import { getMusicDb } from "../../../db";
 import { formFields } from "../../../lib/form-fields";
 import { hasMusicRole } from "../../../lib/music-access";
+import { loadMusicMediaObject } from "../../../lib/r2";
 import {
   getImportedEventStatus,
   isPastEventDate,
@@ -114,6 +115,12 @@ export function AdminEventsImportActions(c: Context<AppEnv>) {
       });
     }
     const model = getWorkersAiModel(c.env);
+    // Read our own uploads from R2: fetching our own public URL from the
+    // Worker fails with a Cloudflare 522.
+    const stored = await loadMusicMediaObject(c.env, imageUrl);
+    const imagePart = stored
+      ? { type: "image" as const, image: stored.data, mediaType: stored.mediaType }
+      : { type: "image" as const, image: imageUrl };
     const currentYear = new Date().getFullYear();
     const { object } = await generateObject({
       model,
@@ -136,10 +143,7 @@ Use date as YYYY-MM-DD and time as 24-hour HH:mm. Use an empty string for time i
 Infer a concise title from the headliner/event name and venue when no formal title exists.
 Use genre OTHER unless the flyer clearly indicates a music genre.`,
             },
-            {
-              type: "image",
-              image: imageUrl,
-            },
+            imagePart,
           ],
         },
       ],
