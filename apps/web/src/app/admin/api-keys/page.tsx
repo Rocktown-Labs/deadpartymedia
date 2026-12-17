@@ -103,8 +103,10 @@ export default function ApiKeysPage() {
               Create a key below and give it a name you&rsquo;ll recognise, like the agent&rsquo;s.
             </li>
             <li>
-              Click <span className="text-white">Copy instructions for your agent</span> and paste
-              them into your agent (a custom GPT, a Claude project, or a new chat).
+              Right away, before you click Done, click{" "}
+              <span className="text-white">Copy instructions for your agent</span> and paste them
+              into your agent (a custom GPT, a Claude project, or a new chat). The key is only shown
+              once; if you lose it, revoke it and make a new one.
             </li>
             <li>
               Send it a flyer and say &ldquo;post this show&rdquo;. It reads the flyer and posts it.
