@@ -1,4 +1,4 @@
-import { events } from "@dpmedia/db/schema";
+import { events, venues } from "@dpmedia/db/schema";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -16,6 +16,26 @@ import { generateImagePathname, validateImageFile } from "../../lib/upload";
 // Keys are super_admin only: a key stops working if its owner loses super_admin.
 const AGENT_ROLES = ["super_admin"] as const;
 const EVENT_GENRES = ["COUNTRY", "EDM", "HARDCORE & ROCK", "HIP-HOP & R&B", "OTHER"] as const;
+
+const venueKey = (name: string) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/**
+ * Match a flyer's venue name to a saved venue: exact (ignoring case and punctuation), or the
+ * start of exactly one saved name ("Vino's" -> "Vino's Pizza-Pub-Brewery").
+ */
+export function matchVenue<T extends { name: string }>(name: string, saved: T[]): T | null {
+  const key = venueKey(name);
+  if (!key) return null;
+  const exact = saved.find((venue) => venueKey(venue.name) === key);
+  if (exact) return exact;
+  if (key.length < 4) return null;
+  const prefixed = saved.filter((venue) => venueKey(venue.name).startsWith(key));
+  return prefixed.length === 1 ? (prefixed[0] ?? null) : null;
+}
 
 /** What an agent read off a flyer. See docs/agents/post-a-show.md. */
 export const agentEventSchema = z.object({
@@ -77,23 +97,46 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
     const image = await r2Put(c.env, pathname, await flyer.arrayBuffer(), flyer.type);
 
     const db = getMusicDb(c.env);
+    const venue = matchVenue(
+      input.venue,
+      await db
+        .select({
+          address: venues.address,
+          city: venues.city,
+          id: venues.id,
+          name: venues.name,
+          state: venues.state,
+          zip: venues.zip,
+        })
+        .from(venues),
+    );
+    // Same format as the admin form's "Select Saved Venue".
+    const venueLocation = venue
+      ? [venue.address, venue.city, `${venue.state} ${venue.zip || ""}`.trim()]
+          .filter(Boolean)
+          .join(", ")
+      : null;
     const slug = await ensureUniqueSlug(db, generateSlug(input.title), undefined, "events");
     const [created] = await db
       .insert(events)
       .values({
         createdById: caller.userId,
         date: input.date,
-        description: truncateText(input.description || `Live show at ${input.venue}`, 2000),
+        description: truncateText(
+          input.description || `Live show at ${venue?.name ?? input.venue}`,
+          2000,
+        ),
         genre: input.genre ?? "OTHER",
         image,
-        location: input.location || "Little Rock, AR",
+        location: venueLocation || input.location || "Little Rock, AR",
         price: input.price || null,
         slug,
         status: "draft",
         ticketLink,
         time: time ?? "19:00",
         title: input.title,
-        venue: input.venue,
+        venue: venue?.name ?? input.venue,
+        venueId: venue?.id ?? null,
       })
       .returning({ id: events.id, slug: events.slug });
     if (!created) throw new HTTPException(500, { message: "Failed to save the show" });
@@ -105,6 +148,7 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
         status: "draft" as const,
         image,
         linkedArtists: linked,
+        linkedVenue: venue?.name ?? null,
         editUrl: `${origin}/admin/events/${created.id}`,
         publicUrl: `${origin}/events/${created.slug}`,
       },

@@ -1,9 +1,10 @@
 import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { eq } from "drizzle-orm";
-import { events } from "@dpmedia/db/schema";
+import { events, venues } from "@dpmedia/db/schema";
 import { app } from "../src/index";
 import { getMusicDb } from "../src/db";
+import { matchVenue } from "../src/routes/music/agent";
 import { client, grant, signUp, type TestIdentity } from "./helpers";
 
 // 1x1 PNG
@@ -74,6 +75,16 @@ describe("API keys for agent posting", () => {
     expect(row?.expiresAt).toBeGreaterThan(Date.now());
     expect(JSON.stringify(listed)).not.toContain(key);
 
+    const [vinos] = await getMusicDb(env)
+      .insert(venues)
+      .values({
+        name: "Vino's Pizza-Pub-Brewery",
+        slug: "vinos-agent-test",
+        address: "923 W 7th St",
+        city: "Little Rock",
+        state: "AR",
+      })
+      .returning({ id: venues.id });
     const posted = await postShow(key, {
       title: "Dead Party Presents: Cover Show",
       date: "2026-12-18",
@@ -89,6 +100,12 @@ describe("API keys for agent posting", () => {
     const [saved] = await getMusicDb(env).select().from(events).where(eq(events.id, body.id));
     expect(saved).toMatchObject({ status: "draft", time: "19:45", createdById: admin.userId });
     expect(saved?.image).toContain("/api/media/uploads/");
+    // "Vino's" on the flyer links the saved venue and takes its address.
+    expect(saved).toMatchObject({
+      venueId: vinos?.id,
+      venue: "Vino's Pizza-Pub-Brewery",
+      location: "923 W 7th St, Little Rock, AR",
+    });
 
     expect((await postShow(key, { title: "x", date: "18 Dec", venue: "v" })).status).toBe(400);
 
@@ -161,5 +178,28 @@ describe("API keys for agent posting", () => {
     expect(
       (await postShow("dp_notarealkey", { title: "x", date: "2026-12-20", venue: "v" })).status,
     ).toBe(401);
+  });
+});
+
+describe("matchVenue", () => {
+  const saved = [
+    { name: "Vino's Pizza-Pub-Brewery" },
+    { name: "Full Moon Records" },
+    { name: "The Hall" },
+    { name: "The Hall Annex" },
+  ];
+  it("matches exact names ignoring case and punctuation", () => {
+    expect(matchVenue("full moon records", saved)?.name).toBe("Full Moon Records");
+    expect(matchVenue("The Hall", saved)?.name).toBe("The Hall");
+  });
+  it("matches the start of exactly one saved name", () => {
+    expect(matchVenue("Vino's", saved)?.name).toBe("Vino's Pizza-Pub-Brewery");
+    expect(matchVenue("Full Moon", saved)?.name).toBe("Full Moon Records");
+  });
+  it("leaves unknown, ambiguous or too-short names unlinked", () => {
+    expect(matchVenue("508 Sherwood Ave", saved)).toBeNull();
+    expect(matchVenue("The H", saved)).toBeNull();
+    expect(matchVenue("Vin", saved)).toBeNull();
+    expect(matchVenue("", saved)).toBeNull();
   });
 });

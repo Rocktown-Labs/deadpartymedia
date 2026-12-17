@@ -22,9 +22,9 @@ Content-Type: multipart/form-data
 | ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `title`       | yes      | e.g. "Dead Party Presents: Cover Show"                                                                                                           |
 | `date`        | yes      | `YYYY-MM-DD`. If the flyer has no year, use the next upcoming one.                                                                               |
-| `venue`       | yes      | The venue's **name** ("Vino's"), not its street address.                                                                                         |
+| `venue`       | yes      | The venue's **name** ("Vino's"), not its street address. A saved venue (or the start of one's name) gets linked, with its address.               |
 | `time`        | no       | Show/start time, "7:45 PM" or "19:45". Not the doors time. Defaults to 19:00.                                                                    |
-| `location`    | no       | City, e.g. "Little Rock, AR" (the default).                                                                                                      |
+| `location`    | no       | Street address and city, e.g. "508 Sherwood Ave, Sherwood, AR". Ignored when the venue is a saved one. Defaults to "Little Rock, AR".            |
 | `price`       | no       | e.g. "$15".                                                                                                                                      |
 | `ticketLink`  | no       | https URL, only if it's on the flyer.                                                                                                            |
 | `description` | no       | One or two plain sentences (all ages, doors time, address).                                                                                      |
@@ -40,7 +40,7 @@ curl -X POST https://api.deadpartymedia.com/music/agent/events \
   -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"Little Rock, AR","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
 ```
 
-`201` returns `{ id, status: "draft", image, linkedArtists, editUrl, publicUrl }`. Send the
+`201` returns `{ id, status: "draft", image, linkedArtists, linkedVenue, editUrl, publicUrl }`. Send the
 `editUrl` back to the person so they can check and publish the show.
 
 Errors: `400` with `issues` for bad fields, `401` for a missing, revoked or expired key, `403`

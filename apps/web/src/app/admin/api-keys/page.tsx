@@ -24,9 +24,10 @@ When I send you a flyer, read it and POST it as a draft:
     event: JSON text with these fields
       title (required)       e.g. "Dead Party Presents: Cover Show"
       date (required)        YYYY-MM-DD; pick the next upcoming year if the flyer has none
-      venue (required)       the venue's NAME (e.g. "Vino's"), not its street address
+      venue (required)       the venue's NAME (e.g. "Vino's"), not its street address.
+                             Venues saved on the site are matched and their address filled in.
       time                   the show/start time, e.g. "7:45 PM" or "19:45" (not doors)
-      location               city, e.g. "Little Rock, AR"
+      location               street address and city, e.g. "508 Sherwood Ave, Sherwood, AR"
       price                  e.g. "$15"
       ticketLink             https URL, only if printed on the flyer
       description            one or two plain sentences (all ages, doors time, address)
@@ -123,7 +124,10 @@ export default function ApiKeysPage() {
               Post a show with its flyer, saved as a <span className="text-white">draft</span>.
               Nothing goes public until someone publishes it.
             </li>
-            <li>Link the lineup to artist profiles that already exist on the site.</li>
+            <li>
+              Link the lineup to artist profiles, and the venue to a saved venue, when they already
+              exist on the site.
+            </li>
             <li>
               <span className="text-white">Nothing else:</span> it can&rsquo;t sign in, edit or
               delete anything, see users, or make more keys.
