@@ -1,5 +1,6 @@
 import type { D1Database, SendEmail } from "@cloudflare/workers-types";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import { apiKey } from "@better-auth/api-key";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -129,9 +130,27 @@ export function createAuth(env: AuthConfig, request?: Request) {
         },
       },
     },
-    disabledPaths: ["/one-time-token/generate", "/one-time-token/verify"],
+    // API keys are created, listed and revoked only through the API's super_admin routes
+    // (apps/api/src/routes/music/api-keys.ts), never through Better Auth's public endpoints.
+    disabledPaths: [
+      "/one-time-token/generate",
+      "/one-time-token/verify",
+      "/api-key/create",
+      "/api-key/get",
+      "/api-key/list",
+      "/api-key/update",
+      "/api-key/delete",
+    ],
     plugins: [
       expo(),
+      // Agents send `x-api-key: dp_…`; the key acts as its owner (their roles apply).
+      apiKey({
+        defaultPrefix: "dp_",
+        enableSessionForAPIKeys: true,
+        requireName: true,
+        rateLimit: { enabled: true, timeWindow: 60 * 60 * 1000, maxRequests: 300 },
+        keyExpiration: { defaultExpiresIn: null, maxExpiresIn: 366 },
+      }),
       username({
         minUsernameLength: 3,
         maxUsernameLength: 30,

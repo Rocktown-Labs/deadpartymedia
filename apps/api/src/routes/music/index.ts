@@ -8,6 +8,8 @@ import { musicPages } from "./pages";
 import type { AppEnv } from "../../bindings";
 
 import { musicInvitationsRoutes } from "./invitations";
+import { musicApiKeysRoutes } from "./api-keys";
+import { musicAgentRoutes } from "./agent";
 
 import { musicAccountRoutes } from "./account";
 
@@ -58,6 +60,8 @@ export const musicRouter = new Hono<AppEnv>()
   .route("/", musicSpotifyRoutes)
   .route("/", musicOgRoutes)
   .route("/", musicInvitationsRoutes)
+  .route("/", musicApiKeysRoutes)
+  .route("/", musicAgentRoutes)
   .route("/pages", musicPages)
   .route("/commerce", musicCommerceRoutes)
   .route("/actions", musicActions)

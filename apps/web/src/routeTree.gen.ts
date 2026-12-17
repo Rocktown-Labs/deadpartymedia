@@ -31,6 +31,7 @@ import { Route as VenueDashboardRouteImport } from './routes/venue-dashboard'
 import { Route as VenuesRouteImport } from './routes/venues'
 import { Route as WritersRouteImport } from './routes/writers'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminApiKeysRouteImport } from './routes/admin.api-keys'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as ArticleSlugRouteImport } from './routes/article.$slug'
 import { Route as ArtistDashboardIndexRouteImport } from './routes/artist-dashboard.index'
@@ -187,6 +188,11 @@ const WritersRoute = WritersRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminApiKeysRoute = AdminApiKeysRouteImport.update({
+  id: '/api-keys',
+  path: '/api-keys',
   getParentRoute: () => AdminRoute,
 } as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
@@ -449,6 +455,7 @@ export interface FileRoutesByFullPath {
   '/venue-dashboard': typeof VenueDashboardRouteWithChildren
   '/venues': typeof VenuesRoute
   '/writers': typeof WritersRoute
+  '/admin/api-keys': typeof AdminApiKeysRoute
   '/api/$': typeof ApiSplatRoute
   '/article/$slug': typeof ArticleSlugRoute
   '/artist-dashboard/articles': typeof ArtistDashboardArticlesRoute
@@ -515,6 +522,7 @@ export interface FileRoutesByTo {
   '/sign-up': typeof SignUpRoute
   '/venues': typeof VenuesRoute
   '/writers': typeof WritersRoute
+  '/admin/api-keys': typeof AdminApiKeysRoute
   '/api/$': typeof ApiSplatRoute
   '/article/$slug': typeof ArticleSlugRoute
   '/artist-dashboard/articles': typeof ArtistDashboardArticlesRoute
@@ -587,6 +595,7 @@ export interface FileRoutesById {
   '/venue-dashboard': typeof VenueDashboardRouteWithChildren
   '/venues': typeof VenuesRoute
   '/writers': typeof WritersRoute
+  '/admin/api-keys': typeof AdminApiKeysRoute
   '/api/$': typeof ApiSplatRoute
   '/article/$slug': typeof ArticleSlugRoute
   '/artist-dashboard/articles': typeof ArtistDashboardArticlesRoute
@@ -660,6 +669,7 @@ export interface FileRouteTypes {
     | '/venue-dashboard'
     | '/venues'
     | '/writers'
+    | '/admin/api-keys'
     | '/api/$'
     | '/article/$slug'
     | '/artist-dashboard/articles'
@@ -726,6 +736,7 @@ export interface FileRouteTypes {
     | '/sign-up'
     | '/venues'
     | '/writers'
+    | '/admin/api-keys'
     | '/api/$'
     | '/article/$slug'
     | '/artist-dashboard/articles'
@@ -797,6 +808,7 @@ export interface FileRouteTypes {
     | '/venue-dashboard'
     | '/venues'
     | '/writers'
+    | '/admin/api-keys'
     | '/api/$'
     | '/article/$slug'
     | '/artist-dashboard/articles'
@@ -1037,6 +1049,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/api-keys': {
+      id: '/admin/api-keys'
+      path: '/api-keys'
+      fullPath: '/admin/api-keys'
+      preLoaderRoute: typeof AdminApiKeysRouteImport
       parentRoute: typeof AdminRoute
     }
     '/api/$': {
@@ -1372,6 +1391,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminApiKeysRoute: typeof AdminApiKeysRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminArtistsIdRoute: typeof AdminArtistsIdRoute
   AdminArtistsImportRoute: typeof AdminArtistsImportRoute
@@ -1397,6 +1417,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminApiKeysRoute: AdminApiKeysRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminArtistsIdRoute: AdminArtistsIdRoute,
   AdminArtistsImportRoute: AdminArtistsImportRoute,

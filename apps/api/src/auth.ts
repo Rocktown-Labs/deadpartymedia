@@ -6,10 +6,17 @@ import { HTTPException } from "hono/http-exception";
 import type { AppEnv, AuthContext, Bindings } from "./bindings";
 
 type Application = "arts" | "music";
+/** The only routes an API key (x-api-key) may call. See docs/agents/post-a-show.md. */
+export const API_KEY_PATHS = new Set(["/music/agent/events"]);
 export function sessionAuth(app: Application): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set("auth", null);
-    const result = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+    // API keys are for agents posting shows, nothing else: a key must not work as a full
+    // super_admin login elsewhere (agents read untrusted flyers, so assume a key can leak).
+    if (c.req.raw.headers.has("x-api-key") && !API_KEY_PATHS.has(c.req.path)) {
+      throw new HTTPException(403, { message: "API keys can only be used to post shows" });
+    }
+    const result = await getSessionOrReject(c.env, c.req.raw.headers);
     if (result) {
       c.header("Cache-Control", "private, no-store");
       const roles = await getMembershipRoles(c.env, result.user.id, app);
@@ -24,6 +31,23 @@ export function sessionAuth(app: Application): MiddlewareHandler<AppEnv> {
     }
     await next();
   };
+}
+/**
+ * getSession, but a bad API key (unknown, revoked, expired, rate limited) becomes the matching
+ * 4xx instead of an unhandled error. Requests without a key behave as before.
+ */
+async function getSessionOrReject(env: Bindings, headers: Headers) {
+  try {
+    return await createAuth(env).api.getSession({ headers });
+  } catch (error) {
+    const status = (error as { statusCode?: number }).statusCode;
+    if (headers.has("x-api-key") && status && status >= 400 && status < 500) {
+      throw new HTTPException(status === 429 ? 429 : 401, {
+        message: status === 429 ? "API key rate limit reached" : "Invalid or revoked API key",
+      });
+    }
+    throw error;
+  }
 }
 export function getAuth(c: { get(key: "auth"): AuthContext | null }) {
   return c.get("auth");

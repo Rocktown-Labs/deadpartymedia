@@ -26,7 +26,6 @@ import { parseEventDate } from "@/lib/events/date-state";
 export default function EventsPage({ data }: { data: Awaited<ReturnType<typeof loadPage>> }) {
   const {
     isSuperAdmin,
-    isWriter,
     params,
     page,
     order,
@@ -39,11 +38,6 @@ export default function EventsPage({ data }: { data: Awaited<ReturnType<typeof l
       <div className="mb-8 flex items-center justify-between">
         <h1 className="text-3xl font-black">Events</h1>
         <div className="flex flex-wrap gap-3">
-          {(isSuperAdmin || isWriter) && (
-            <Link to="/admin/events/import">
-              <Button variant="outline">AI Flyer Import</Button>
-            </Link>
-          )}
           <Link to="/admin/events/new">
             <Button>Create New Event</Button>
           </Link>
