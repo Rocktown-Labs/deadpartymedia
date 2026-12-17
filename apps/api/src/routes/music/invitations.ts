@@ -10,7 +10,7 @@ import { z } from "zod";
 import { requireAuth, requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
 import { getMusicDb } from "../../db";
-import { sendInvitation } from "../../lib/invitations";
+import { lookupInvitation, sendInvitation } from "../../lib/invitations";
 const MUSIC_INVITE_ROLES = ["super_admin"] as const;
 
 async function tokenHash(token: string) {
@@ -47,6 +47,16 @@ export const musicInvitationsRoutes = new Hono<AppEnv>()
       })),
     });
   })
+  // Public: the token is the secret. See lookupInvitation.
+  .get(
+    "/invitations/:token",
+    zValidator("param", z.object({ token: z.string().min(32).max(256) })),
+    async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const found = await lookupInvitation(c.env, "music", c.req.valid("param").token);
+      return found ? c.json(found) : c.json({ valid: false as const }, 404);
+    },
+  )
   .post(
     "/invitations/accept",
     zValidator("json", z.object({ token: z.string().min(32).max(256) })),
