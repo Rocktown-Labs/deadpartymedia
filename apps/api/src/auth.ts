@@ -9,7 +9,7 @@ type Application = "arts" | "music";
 export function sessionAuth(app: Application): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set("auth", null);
-    const result = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+    const result = await getSessionOrReject(c.env, c.req.raw.headers);
     if (result) {
       c.header("Cache-Control", "private, no-store");
       const roles = await getMembershipRoles(c.env, result.user.id, app);
@@ -24,6 +24,23 @@ export function sessionAuth(app: Application): MiddlewareHandler<AppEnv> {
     }
     await next();
   };
+}
+/**
+ * getSession, but a bad API key (unknown, revoked, expired, rate limited) becomes the matching
+ * 4xx instead of an unhandled error. Requests without a key behave as before.
+ */
+async function getSessionOrReject(env: Bindings, headers: Headers) {
+  try {
+    return await createAuth(env).api.getSession({ headers });
+  } catch (error) {
+    const status = (error as { statusCode?: number }).statusCode;
+    if (headers.has("x-api-key") && status && status >= 400 && status < 500) {
+      throw new HTTPException(status === 429 ? 429 : 401, {
+        message: status === 429 ? "API key rate limit reached" : "Invalid or revoked API key",
+      });
+    }
+    throw error;
+  }
 }
 export function getAuth(c: { get(key: "auth"): AuthContext | null }) {
   return c.get("auth");

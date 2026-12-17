@@ -21,6 +21,7 @@ import {
   Building2,
   CalendarDays,
   Disc,
+  KeyRound,
   LayoutDashboard,
   Mic2,
   Music,
@@ -50,6 +51,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/admin/venues", icon: Building2, label: "Venues" },
   { href: "/admin/artists", icon: Mic2, label: "Artists" },
   { href: "/admin/users", icon: Users, label: "Users", superAdminOnly: true },
+  { href: "/admin/api-keys", icon: KeyRound, label: "API keys", superAdminOnly: true },
 ];
 
 interface RoleDashboardItem {

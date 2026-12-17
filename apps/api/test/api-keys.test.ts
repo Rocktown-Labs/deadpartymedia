@@ -1,0 +1,120 @@
+import { env } from "cloudflare:test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { eq } from "drizzle-orm";
+import { events } from "@dpmedia/db/schema";
+import { app } from "../src/index";
+import { getMusicDb } from "../src/db";
+import { client, grant, signUp, type TestIdentity } from "./helpers";
+
+// 1x1 PNG
+const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  ),
+  (char) => char.charCodeAt(0),
+);
+
+function postShow(key: string, event: unknown) {
+  const form = new FormData();
+  form.set("flyer", new File([PNG], "flyer.png", { type: "image/png" }));
+  form.set("event", JSON.stringify(event));
+  return app.request(
+    "http://localhost:3000/music/agent/events",
+    { method: "POST", headers: { "x-api-key": key }, body: form },
+    env,
+  );
+}
+
+describe("API keys for agent posting", () => {
+  let admin: TestIdentity, writer: TestIdentity;
+  beforeAll(async () => {
+    admin = await signUp("keys-admin@example.test");
+    writer = await signUp("keys-writer@example.test");
+    await grant(admin, "music", "super_admin");
+    await grant(writer, "music", "writer");
+  });
+
+  it("only lets super_admins create keys", async () => {
+    const res = await client(writer.cookie).music.admin["api-keys"].$post({
+      json: { name: "Nope" },
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it("keeps Better Auth's public key endpoints switched off", async () => {
+    const res = await app.request(
+      "http://localhost:3000/api/auth/api-key/create",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: writer.cookie,
+          origin: "http://localhost:3001",
+        },
+        body: JSON.stringify({ name: "sneaky" }),
+      },
+      env,
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("creates a key that posts a draft show as its owner, then stops working once revoked", async () => {
+    const created = await client(admin.cookie).music.admin["api-keys"].$post({
+      json: { name: "Owner's assistant", expiresInDays: 90 },
+    });
+    expect(created.status).toBe(201);
+    const { id, key } = (await created.json()) as { id: string; key: string };
+    expect(key.startsWith("dp_")).toBe(true);
+
+    const listed = (await (await client(admin.cookie).music.admin["api-keys"].$get()).json()) as {
+      keys: { id: string; name: string; start: string | null; expiresAt: number | null }[];
+    };
+    const row = listed.keys.find((k) => k.id === id);
+    expect(row?.name).toBe("Owner's assistant");
+    expect(row?.expiresAt).toBeGreaterThan(Date.now());
+    expect(JSON.stringify(listed)).not.toContain(key);
+
+    const posted = await postShow(key, {
+      title: "Dead Party Presents: Cover Show",
+      date: "2026-12-18",
+      time: "7:45 PM",
+      venue: "Vino's",
+      location: "Little Rock, AR",
+      price: "$15",
+      artists: ["Crybabie", "Aurora the Band"],
+    });
+    expect(posted.status).toBe(201);
+    const body = (await posted.json()) as { id: number; status: string; editUrl: string };
+    expect(body.status).toBe("draft");
+    const [saved] = await getMusicDb(env).select().from(events).where(eq(events.id, body.id));
+    expect(saved).toMatchObject({ status: "draft", time: "19:45", createdById: admin.userId });
+    expect(saved?.image).toContain("/api/media/uploads/");
+
+    expect((await postShow(key, { title: "x", date: "18 Dec", venue: "v" })).status).toBe(400);
+
+    const revoked = await client(admin.cookie).music.admin["api-keys"][":id"].$delete({
+      param: { id },
+    });
+    expect(revoked.status).toBe(200);
+    expect(
+      (await postShow(key, { title: "After revoke", date: "2026-12-20", venue: "508 Sherwood" }))
+        .status,
+    ).toBe(401);
+  });
+
+  it("checks the key before the body", async () => {
+    const res = await app.request(
+      "http://localhost:3000/music/agent/events",
+      { method: "POST" },
+      env,
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects requests with no key or a made-up key", async () => {
+    expect((await postShow("", { title: "x", date: "2026-12-20", venue: "v" })).status).toBe(401);
+    expect(
+      (await postShow("dp_notarealkey", { title: "x", date: "2026-12-20", venue: "v" })).status,
+    ).toBe(401);
+  });
+});

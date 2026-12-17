@@ -14,6 +14,7 @@
     "import:clerk": "tsx scripts/import-clerk.ts"
   },
   "dependencies": {
+    "@better-auth/api-key": "1.7.12",
     "@better-auth/drizzle-adapter": "1.7.12",
     "@better-auth/expo": "1.7.12",
     "@dpmedia/db": "workspace:*",

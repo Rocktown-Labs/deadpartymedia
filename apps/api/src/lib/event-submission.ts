@@ -1,3 +1,6 @@
+import { artists, eventArtists } from "@dpmedia/db/schema";
+import type { getMusicDb } from "../db";
+
 /** Helpers for community show submissions (POST /api/music/events). */
 
 const MAX_LINEUP = 20;
@@ -54,4 +57,35 @@ export function parseLineup(value: unknown): string[] {
     }
   }
   return names;
+}
+
+/**
+ * Link lineup names to existing artist profiles (case-insensitive, matched in JS so non-ASCII
+ * names work). Best-effort: the show is already saved, so failures are logged, not thrown.
+ * Returns the linked artist names.
+ */
+export async function linkLineupArtists(
+  db: ReturnType<typeof getMusicDb>,
+  eventId: number,
+  names: readonly string[],
+): Promise<string[]> {
+  if (names.length === 0) {
+    return [];
+  }
+  try {
+    const wanted = new Set(names.map((name) => name.trim().toLowerCase()));
+    const matched = (await db.select({ id: artists.id, name: artists.name }).from(artists)).filter(
+      (artist) => wanted.has(artist.name.trim().toLowerCase()),
+    );
+    if (matched.length > 0) {
+      await db
+        .insert(eventArtists)
+        .values(matched.map((artist) => ({ artistId: artist.id, eventId })))
+        .onConflictDoNothing();
+    }
+    return matched.map((artist) => artist.name);
+  } catch (error) {
+    console.error("[api] link lineup:", error);
+    return [];
+  }
 }

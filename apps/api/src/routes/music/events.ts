@@ -12,7 +12,7 @@ import { getMusicDb as getDb } from "../../db";
 
 import { getLocalDateKey } from "../../lib/date-state";
 
-import { normalizeEventTime, parseLineup } from "../../lib/event-submission";
+import { linkLineupArtists, normalizeEventTime, parseLineup } from "../../lib/event-submission";
 
 import { ensureUniqueSlug, generateSlug } from "../../lib/slug";
 
@@ -241,24 +241,8 @@ export const musicEventsRoutes = new Hono<AppEnv>()
         })
         .returning();
 
-      // Link lineup names that match existing artist profiles (case-insensitive). This is
-      // best-effort: the show is already saved, so a failure here must not turn into a 500.
-      const lineup = parseLineup(lineupText);
-      if (newEvent && lineup.length > 0) {
-        try {
-          const wanted = new Set(lineup.map((name) => name.toLowerCase()));
-          const matched = (
-            await db.select({ id: artists.id, name: artists.name }).from(artists)
-          ).filter((artist) => wanted.has(artist.name.trim().toLowerCase()));
-          if (matched.length > 0) {
-            await db
-              .insert(eventArtists)
-              .values(matched.map((artist) => ({ artistId: artist.id, eventId: newEvent.id })))
-              .onConflictDoNothing();
-          }
-        } catch (error) {
-          console.error("[api] create_event lineup link:", error);
-        }
+      if (newEvent) {
+        await linkLineupArtists(db, newEvent.id, parseLineup(lineupText));
       }
 
       return c.json({ event: newEvent, success: true }, 201);
