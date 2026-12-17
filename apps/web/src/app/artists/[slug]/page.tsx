@@ -42,13 +42,20 @@ export default function ArtistDetailPage({ data }: { data: Awaited<ReturnType<ty
 export const loadPageMetadata = createServerFn({ method: "GET" })
   .validator((params: { slug: string }) => params)
   .handler(async ({ data }) => {
-    const res = await getMusicApi().artists[":slug"].$get({
-      param: { slug: data.slug },
-      query: {},
-    });
-    // null tells the route to answer a real 404; other API failures keep the page's own fallback.
-    if ((res.status as number) === 404) {
-      return null;
+    // null tells the route to answer a real 404; any other failure keeps the page's own fallback.
+    try {
+      const res = await getMusicApi().artists[":slug"].$get({
+        param: { slug: data.slug },
+        query: {},
+      });
+      if ((res.status as number) === 404) {
+        return null;
+      }
+      if (res.ok) {
+        return generateArtistMetadata(await readResponse(res));
+      }
+    } catch {
+      // Fall through to the fallback below.
     }
     return generateMetadata({ params: Promise.resolve(data) });
   });
