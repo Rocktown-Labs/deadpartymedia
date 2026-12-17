@@ -23,7 +23,7 @@ jobs:
   deploy:
     if: >-
       github.event.action != 'closed' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -58,12 +58,9 @@ jobs:
             esac
           done <<< "$CHANGED"
 
-          if [[ "$SHARED" == "true" || ( "$ARTS" == "true" && "$WEB" == "true" ) ]]; then
+          # A PR stage owns the complete stack even when only one app changed.
+          if [[ "$SHARED" == "true" || "$ARTS" == "true" || "$WEB" == "true" ]]; then
             echo "deploy_apps=all" >> "$GITHUB_OUTPUT"
-          elif [[ "$ARTS" == "true" ]]; then
-            echo "deploy_apps=arts" >> "$GITHUB_OUTPUT"
-          elif [[ "$WEB" == "true" ]]; then
-            echo "deploy_apps=web" >> "$GITHUB_OUTPUT"
           else
             echo "deploy_apps=none" >> "$GITHUB_OUTPUT"
           fi
@@ -123,7 +120,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read

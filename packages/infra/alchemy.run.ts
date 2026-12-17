@@ -101,48 +101,62 @@ export const authDatabase = Cloudflare.D1.Database("auth-db", {
 
 // Explicit physical names support adoption of existing buckets. Inspect their
 // configuration first: adopting a resource also assumes ownership of its settings.
-export const artsMedia = Cloudflare.R2.Bucket("arts-media", {
-  name: Output.fromEffect(
-    Effect.gen(function* () {
-      const base = yield* Config.String("ARTS_BUCKET_NAME").pipe(
-        Config.withDefault("deadpartyarts"),
-      );
-      return resourceName(base, yield* Alchemy.Stage);
-    }).pipe(Effect.orDie),
-  ),
-  cors: Output.fromEffect(
-    Effect.gen(function* () {
-      const origin = yield* appUrl("arts");
-      const allowedOrigins = Array.from(new Set([origin, "http://localhost:3000"]));
-      return [
+export const artsMedia = Cloudflare.R2.Bucket(
+  "arts-media",
+  Effect.gen(function* () {
+    const stage = yield* Alchemy.Stage;
+    return {
+      forceDestroy: stage !== "production",
+      name: Output.fromEffect(
+        Effect.gen(function* () {
+          const base = yield* Config.String("ARTS_BUCKET_NAME").pipe(
+            Config.withDefault("deadpartyarts"),
+          );
+          return resourceName(base, stage);
+        }).pipe(Effect.orDie),
+      ),
+      cors: Output.fromEffect(
+        Effect.gen(function* () {
+          const origin = yield* appUrl("arts");
+          const allowedOrigins = Array.from(new Set([origin, "http://localhost:3000"]));
+          return [
+            {
+              allowedOrigins,
+              allowedMethods: ["GET", "PUT", "POST"] as ("GET" | "PUT" | "POST")[],
+              allowedHeaders: ["Content-Type", "x-amz-*"],
+              maxAgeSeconds: 3600,
+            },
+          ];
+        }).pipe(Effect.orDie),
+      ),
+      publicAccess: true,
+      lifecycleRules: [
         {
-          allowedOrigins,
-          allowedMethods: ["GET", "PUT", "POST"] as ("GET" | "PUT" | "POST")[],
-          allowedHeaders: ["Content-Type", "x-amz-*"],
-          maxAgeSeconds: 3600,
+          id: "Default Multipart Abort Rule",
+          enabled: true,
+          abortMultipartUploadsTransition: { condition: { type: "Age" as const, maxAge: 604800 } },
         },
-      ];
-    }).pipe(Effect.orDie),
-  ),
-  publicAccess: true,
-  lifecycleRules: [
-    {
-      id: "Default Multipart Abort Rule",
-      enabled: true,
-      abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 604800 } },
-    },
-  ],
-}).pipe(retainProduction);
-export const musicMedia = Cloudflare.R2.Bucket("music-media", {
-  name: Output.fromEffect(
-    Effect.gen(function* () {
-      const base = yield* Config.String("MUSIC_BUCKET_NAME").pipe(
-        Config.withDefault("deadpartymedia"),
-      );
-      return resourceName(base, yield* Alchemy.Stage);
-    }).pipe(Effect.orDie),
-  ),
-}).pipe(retainProduction);
+      ],
+    };
+  }),
+).pipe(retainProduction);
+export const musicMedia = Cloudflare.R2.Bucket(
+  "music-media",
+  Effect.gen(function* () {
+    const stage = yield* Alchemy.Stage;
+    return {
+      forceDestroy: stage !== "production",
+      name: Output.fromEffect(
+        Effect.gen(function* () {
+          const base = yield* Config.String("MUSIC_BUCKET_NAME").pipe(
+            Config.withDefault("deadpartymedia"),
+          );
+          return resourceName(base, stage);
+        }).pipe(Effect.orDie),
+      ),
+    };
+  }),
+).pipe(retainProduction);
 
 export const api = Cloudflare.Worker("api", {
   name: name("deadparty-api"),
