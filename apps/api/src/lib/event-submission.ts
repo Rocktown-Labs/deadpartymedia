@@ -91,9 +91,16 @@ export async function linkLineupArtists(
   }
 }
 
-/** Compare artist names the way the admin flyer import does: letters and digits only. */
+/**
+ * Compare artist names by their letters and digits only, like the admin flyer import, but
+ * accent- and script-aware so "Muñoz" matches "Munoz" and non-Latin names still get a key.
+ */
 export function artistNameKey(name: string): string {
-  return name.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+  return name
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
 
 /**
@@ -102,6 +109,21 @@ export function artistNameKey(name: string): string {
  * Admin-only: community submissions use `linkLineupArtists`, which never creates artists.
  */
 export async function linkOrCreateLineupArtists(
+  db: ReturnType<typeof getMusicDb>,
+  eventId: number,
+  names: readonly string[],
+  stub: { genre: (typeof artists.$inferInsert)["genre"]; location: string },
+): Promise<{ linked: string[]; created: string[] }> {
+  // The show is already saved, so a failure here is logged and the post still succeeds.
+  try {
+    return await linkOrCreate(db, eventId, names, stub);
+  } catch (error) {
+    console.error("[api] link or create lineup:", error);
+    return { linked: [], created: [] };
+  }
+}
+
+async function linkOrCreate(
   db: ReturnType<typeof getMusicDb>,
   eventId: number,
   names: readonly string[],

@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
@@ -133,7 +133,10 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
       throw new HTTPException(400, { message: "time must look like 19:30 or 7:30 PM" });
     }
     const db = getMusicDb(c.env);
-    // Same rule as the admin flyer import: one show per title per day.
+    let venue = matchVenue(input.venue, await db.select(VENUE_COLUMNS).from(venues));
+    // Same rule as the admin flyer import: one show per title, venue and day. The venue counts
+    // as the same when the name matches as written or the show is linked to the matched venue.
+    const sameVenue = sql`lower(${events.venue}) = ${input.venue.toLowerCase()}`;
     const [duplicate] = await db
       .select({ id: events.id })
       .from(events)
@@ -141,6 +144,7 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
         and(
           eq(events.date, input.date),
           sql`lower(${events.title}) = ${input.title.toLowerCase()}`,
+          venue ? or(sameVenue, eq(events.venueId, venue.id)) : sameVenue,
         ),
       )
       .limit(1);
@@ -161,7 +165,6 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
     const pathname = `uploads/${caller.userId}/${crypto.randomUUID()}-${generateImagePathname("event", flyer.name)}`;
     const image = await r2Put(c.env, pathname, await flyer.arrayBuffer(), flyer.type);
 
-    let venue = matchVenue(input.venue, await db.select(VENUE_COLUMNS).from(venues));
     // A venue that isn't saved yet is created from the flyer's address, so the show links to it.
     let createdVenue = false;
     const newVenue = venue ? null : parseVenueLocation(input.location);

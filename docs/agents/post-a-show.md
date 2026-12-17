@@ -44,5 +44,5 @@ curl -X POST https://api.deadpartymedia.com/music/agent/events \
 `editUrl` back to the person so they can check and publish the show.
 
 Errors: `400` with `issues` for bad fields, `401` for a missing, revoked or expired key, `403`
-if the key's owner can't post events, `409` (with the existing show's `id` and `editUrl`) when a show with the same title is already on that date, `413` for a flyer over 12 MB, `429` when the key's
+if the key's owner can't post events, `409` (with the existing show's `id` and `editUrl`) when a show with the same title is already at that venue on that date, `413` for a flyer over 12 MB, `429` when the key's
 hourly limit (300 requests) is reached.
