@@ -122,13 +122,13 @@ export default function ApiKeysPage() {
           <h2 className="mb-3 font-bold">What a key can do</h2>
           <ul className="list-disc space-y-2 pl-5 text-sm text-gray-400">
             <li>
-              Post a show with its flyer, saved as a <span className="text-white">draft</span>.
-              Nothing goes public until someone publishes it.
+              Post a show with its flyer, saved as a <span className="text-white">draft</span>. The
+              show isn&rsquo;t public until someone publishes it.
             </li>
             <li>
-              Link the lineup to artist profiles that already exist, and the venue to its venue
-              page. A venue that isn&rsquo;t on the site yet gets added from the flyer&rsquo;s
-              address.
+              Link the lineup to artist profiles that already exist, and the show to a saved venue.
+              A venue that isn&rsquo;t saved yet is added from the flyer&rsquo;s address and shows
+              on the Venues list right away (edit or delete it under Admin &rarr; Venues).
             </li>
             <li>
               <span className="text-white">Nothing else:</span> it can&rsquo;t sign in, edit or

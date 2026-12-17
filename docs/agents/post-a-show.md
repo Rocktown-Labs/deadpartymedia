@@ -3,7 +3,7 @@
 A super_admin creates an API key in **Admin → API keys** and gives it to their own agent
 (the page has a "Copy instructions for your agent" button with the key filled in). The key acts
 as that admin, but **only** for posting shows, and only while they're still a super_admin: every other API route rejects keys with `403`.
-Shows are saved as **drafts**; an admin checks and publishes them.
+Shows are saved as **drafts**; an admin checks and publishes them. A venue the agent's post creates is not a draft: it appears on `/venues` right away.
 
 ## Request
 
