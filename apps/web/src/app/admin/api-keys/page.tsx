@@ -25,9 +25,10 @@ When I send you a flyer, read it and POST it as a draft:
       title (required)       e.g. "Dead Party Presents: Cover Show"
       date (required)        YYYY-MM-DD; pick the next upcoming year if the flyer has none
       venue (required)       the venue's NAME (e.g. "Vino's"), not its street address.
-                             Venues saved on the site are matched and their address filled in.
+                             Venues saved on the site are matched and their address filled in;
+                             a new venue is added to the site from location.
       time                   the show/start time, e.g. "7:45 PM" or "19:45" (not doors)
-      location               street address and city, e.g. "508 Sherwood Ave, Sherwood, AR"
+      location               the venue's full address, e.g. "508 Sherwood Ave, Sherwood, AR 72120"
       price                  e.g. "$15"
       ticketLink             https URL, only if printed on the flyer
       description            one or two plain sentences (all ages, doors time, address)
@@ -125,8 +126,9 @@ export default function ApiKeysPage() {
               Nothing goes public until someone publishes it.
             </li>
             <li>
-              Link the lineup to artist profiles, and the venue to a saved venue, when they already
-              exist on the site.
+              Link the lineup to artist profiles that already exist, and the venue to its venue
+              page. A venue that isn&rsquo;t on the site yet gets added from the flyer&rsquo;s
+              address.
             </li>
             <li>
               <span className="text-white">Nothing else:</span> it can&rsquo;t sign in, edit or

@@ -37,6 +37,27 @@ export function matchVenue<T extends { name: string }>(name: string, saved: T[])
   return prefixed.length === 1 ? (prefixed[0] ?? null) : null;
 }
 
+/**
+ * Split "508 Sherwood Ave, Sherwood, AR 72120" into venue address parts. Needs at least a city
+ * and a two-letter state; anything before the city is the street address.
+ */
+export function parseVenueLocation(location: string | undefined) {
+  const parts = (location ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return null;
+  const stateZip = /^([A-Za-z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/.exec(parts.at(-1) ?? "");
+  const city = parts.at(-2);
+  if (!stateZip?.[1] || !city) return null;
+  return {
+    address: parts.slice(0, -2).join(", ") || null,
+    city,
+    state: stateZip[1].toUpperCase(),
+    zip: stateZip[2] ?? null,
+  };
+}
+
 /** What an agent read off a flyer. See docs/agents/post-a-show.md. */
 export const agentEventSchema = z.object({
   title: z.string().trim().min(1).max(255),
@@ -97,7 +118,7 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
     const image = await r2Put(c.env, pathname, await flyer.arrayBuffer(), flyer.type);
 
     const db = getMusicDb(c.env);
-    const venue = matchVenue(
+    let venue = matchVenue(
       input.venue,
       await db
         .select({
@@ -110,6 +131,25 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
         })
         .from(venues),
     );
+    // A venue that isn't saved yet is created from the flyer's address, so the show links to it.
+    let createdVenue = false;
+    const newVenue = venue ? null : parseVenueLocation(input.location);
+    if (newVenue) {
+      const venueSlug = await ensureUniqueSlug(db, generateSlug(input.venue), undefined, "venues");
+      const [inserted] = await db
+        .insert(venues)
+        .values({ ...newVenue, name: input.venue, slug: venueSlug })
+        .returning({
+          address: venues.address,
+          city: venues.city,
+          id: venues.id,
+          name: venues.name,
+          state: venues.state,
+          zip: venues.zip,
+        });
+      venue = inserted ?? null;
+      createdVenue = Boolean(inserted);
+    }
     // Same format as the admin form's "Select Saved Venue".
     const venueLocation = venue
       ? [venue.address, venue.city, `${venue.state} ${venue.zip || ""}`.trim()]
@@ -149,6 +189,7 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
         image,
         linkedArtists: linked,
         linkedVenue: venue?.name ?? null,
+        createdVenue,
         editUrl: `${origin}/admin/events/${created.id}`,
         publicUrl: `${origin}/events/${created.slug}`,
       },

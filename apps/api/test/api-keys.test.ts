@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { events, venues } from "@dpmedia/db/schema";
 import { app } from "../src/index";
 import { getMusicDb } from "../src/db";
-import { matchVenue } from "../src/routes/music/agent";
+import { matchVenue, parseVenueLocation } from "../src/routes/music/agent";
 import { client, grant, signUp, type TestIdentity } from "./helpers";
 
 // 1x1 PNG
@@ -107,6 +107,43 @@ describe("API keys for agent posting", () => {
       location: "923 W 7th St, Little Rock, AR",
     });
 
+    // A venue that isn't saved yet is created from the address, then reused.
+    const market = {
+      date: "2026-12-20",
+      venue: "The Atelier School of Art",
+      location: "508 Sherwood Ave, Sherwood, AR 72120",
+    };
+    const first = await postShow(key, { ...market, title: "Holiday Market" });
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({
+      createdVenue: true,
+      linkedVenue: "The Atelier School of Art",
+    });
+    const again = await postShow(key, {
+      ...market,
+      title: "Holiday Market 2",
+      venue: "the atelier school of art",
+    });
+    expect(await again.json()).toMatchObject({
+      createdVenue: false,
+      linkedVenue: "The Atelier School of Art",
+    });
+    const atelier = await getMusicDb(env)
+      .select()
+      .from(venues)
+      .where(eq(venues.name, "The Atelier School of Art"));
+    expect(atelier).toHaveLength(1);
+    expect(atelier[0]).toMatchObject({
+      address: "508 Sherwood Ave",
+      city: "Sherwood",
+      state: "AR",
+      zip: "72120",
+    });
+
+    // No usable address: the venue name is kept as text and no venue is created.
+    const bare = await postShow(key, { title: "Bare", date: "2026-12-21", venue: "Somewhere New" });
+    expect(await bare.json()).toMatchObject({ createdVenue: false, linkedVenue: null });
+
     expect((await postShow(key, { title: "x", date: "18 Dec", venue: "v" })).status).toBe(400);
 
     // The key only works for posting shows, not as a super_admin login elsewhere,
@@ -201,5 +238,27 @@ describe("matchVenue", () => {
     expect(matchVenue("The H", saved)).toBeNull();
     expect(matchVenue("Vin", saved)).toBeNull();
     expect(matchVenue("", saved)).toBeNull();
+  });
+});
+
+describe("parseVenueLocation", () => {
+  it("splits street, city, state and zip", () => {
+    expect(parseVenueLocation("508 Sherwood Ave, Sherwood, AR 72120")).toEqual({
+      address: "508 Sherwood Ave",
+      city: "Sherwood",
+      state: "AR",
+      zip: "72120",
+    });
+    expect(parseVenueLocation("Conway, ar")).toEqual({
+      address: null,
+      city: "Conway",
+      state: "AR",
+      zip: null,
+    });
+  });
+  it("needs a city and a two-letter state", () => {
+    expect(parseVenueLocation(undefined)).toBeNull();
+    expect(parseVenueLocation("Little Rock")).toBeNull();
+    expect(parseVenueLocation("508 Sherwood Ave, Sherwood, Arkansas")).toBeNull();
   });
 });
