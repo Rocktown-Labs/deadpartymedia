@@ -7,7 +7,7 @@ import type { AppEnv, AuthContext, Bindings } from "./bindings";
 
 type Application = "arts" | "music";
 /** The only routes an API key (x-api-key) may call. See docs/agents/post-a-show.md. */
-const API_KEY_PATHS = new Set(["/music/agent/events"]);
+export const API_KEY_PATHS = new Set(["/music/agent/events"]);
 export function sessionAuth(app: Application): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set("auth", null);

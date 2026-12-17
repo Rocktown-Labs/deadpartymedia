@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
-import { sessionAuth } from "./auth";
+import { API_KEY_PATHS, sessionAuth } from "./auth";
 import type { AppEnv } from "./bindings";
 import { artsRouter } from "./routes/arts";
 import { googleSignInStart, ssoRouter } from "./routes/sso";
@@ -11,6 +11,15 @@ import { musicRouter } from "./routes/music";
 
 const base = new Hono<AppEnv>()
   .use("*", secureHeaders())
+  // API keys only post shows. Better Auth's api-key plugin turns `x-api-key` into the owner's
+  // session on ANY route (including /api/auth/* and /sso/*), so reject keys everywhere else here,
+  // before any route runs.
+  .use("*", async (c, next) => {
+    if (c.req.raw.headers.has("x-api-key") && !API_KEY_PATHS.has(c.req.path)) {
+      throw new HTTPException(403, { message: "API keys can only be used to post shows" });
+    }
+    await next();
+  })
   .use("*", async (c, next) => {
     const allowed = [
       ...c.env.TRUSTED_ORIGINS.split(",").map((origin) => origin.trim()),

@@ -92,11 +92,25 @@ describe("API keys for agent posting", () => {
 
     expect((await postShow(key, { title: "x", date: "18 Dec", venue: "v" })).status).toBe(400);
 
-    // The key only works for posting shows, not as a super_admin login elsewhere.
+    // The key only works for posting shows, not as a super_admin login elsewhere,
+    // including Better Auth's own routes (list-sessions would leak live session tokens).
+    const updateUser = await app.request(
+      "http://localhost:3000/api/auth/update-user",
+      {
+        method: "POST",
+        headers: { "x-api-key": key, "content-type": "application/json" },
+        body: JSON.stringify({ name: "Hijacked" }),
+      },
+      env,
+    );
+    expect(updateUser.status).toBe(403);
     for (const path of [
       "/music/admin/api-keys",
       "/music/admin/invitations",
       "/arts/admin/overview",
+      "/api/auth/list-sessions",
+      "/api/auth/get-session",
+      "/sso/start",
     ]) {
       const other = await app.request(
         `http://localhost:3000${path}`,
