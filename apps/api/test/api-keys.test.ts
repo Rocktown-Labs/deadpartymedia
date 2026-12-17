@@ -1,9 +1,10 @@
 import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { eq } from "drizzle-orm";
-import { events } from "@dpmedia/db/schema";
+import { events, venues } from "@dpmedia/db/schema";
 import { app } from "../src/index";
 import { getMusicDb } from "../src/db";
+import { matchVenue, parseVenueLocation } from "../src/routes/music/agent";
 import { client, grant, signUp, type TestIdentity } from "./helpers";
 
 // 1x1 PNG
@@ -74,6 +75,16 @@ describe("API keys for agent posting", () => {
     expect(row?.expiresAt).toBeGreaterThan(Date.now());
     expect(JSON.stringify(listed)).not.toContain(key);
 
+    const [vinos] = await getMusicDb(env)
+      .insert(venues)
+      .values({
+        name: "Vino's Pizza-Pub-Brewery",
+        slug: "vinos-agent-test",
+        address: "923 W 7th St",
+        city: "Little Rock",
+        state: "AR",
+      })
+      .returning({ id: venues.id });
     const posted = await postShow(key, {
       title: "Dead Party Presents: Cover Show",
       date: "2026-12-18",
@@ -89,6 +100,49 @@ describe("API keys for agent posting", () => {
     const [saved] = await getMusicDb(env).select().from(events).where(eq(events.id, body.id));
     expect(saved).toMatchObject({ status: "draft", time: "19:45", createdById: admin.userId });
     expect(saved?.image).toContain("/api/media/uploads/");
+    // "Vino's" on the flyer links the saved venue and takes its address.
+    expect(saved).toMatchObject({
+      venueId: vinos?.id,
+      venue: "Vino's Pizza-Pub-Brewery",
+      location: "923 W 7th St, Little Rock, AR",
+    });
+
+    // A venue that isn't saved yet is created from the address, then reused.
+    const market = {
+      date: "2026-12-20",
+      venue: "The Atelier School of Art",
+      location: "508 Sherwood Ave, Sherwood, AR 72120",
+    };
+    const first = await postShow(key, { ...market, title: "Holiday Market" });
+    expect(first.status).toBe(201);
+    expect(await first.json()).toMatchObject({
+      createdVenue: true,
+      linkedVenue: "The Atelier School of Art",
+    });
+    const again = await postShow(key, {
+      ...market,
+      title: "Holiday Market 2",
+      venue: "the atelier school of art",
+    });
+    expect(await again.json()).toMatchObject({
+      createdVenue: false,
+      linkedVenue: "The Atelier School of Art",
+    });
+    const atelier = await getMusicDb(env)
+      .select()
+      .from(venues)
+      .where(eq(venues.name, "The Atelier School of Art"));
+    expect(atelier).toHaveLength(1);
+    expect(atelier[0]).toMatchObject({
+      address: "508 Sherwood Ave",
+      city: "Sherwood",
+      state: "AR",
+      zip: "72120",
+    });
+
+    // No usable address: the venue name is kept as text and no venue is created.
+    const bare = await postShow(key, { title: "Bare", date: "2026-12-21", venue: "Somewhere New" });
+    expect(await bare.json()).toMatchObject({ createdVenue: false, linkedVenue: null });
 
     expect((await postShow(key, { title: "x", date: "18 Dec", venue: "v" })).status).toBe(400);
 
@@ -130,6 +184,23 @@ describe("API keys for agent posting", () => {
     ).toBe(401);
   });
 
+  it("stops a key working once its owner is no longer a super_admin", async () => {
+    const owner = await signUp("keys-demoted@example.test");
+    await grant(owner, "music", "super_admin");
+    const created = await client(owner.cookie).music.admin["api-keys"].$post({
+      json: { name: "Demoted" },
+    });
+    expect(created.status).toBe(201);
+    const { key } = (await created.json()) as { key: string };
+    await env.AUTH_DB.prepare(
+      "UPDATE app_membership SET role = 'writer' WHERE user_id = ? AND app = 'music'",
+    )
+      .bind(owner.userId)
+      .run();
+    const res = await postShow(key, { title: "Demoted post", date: "2026-12-20", venue: "Vino's" });
+    expect(res.status).toBe(403);
+  });
+
   it("checks the key before the body", async () => {
     const res = await app.request(
       "http://localhost:3000/music/agent/events",
@@ -144,5 +215,55 @@ describe("API keys for agent posting", () => {
     expect(
       (await postShow("dp_notarealkey", { title: "x", date: "2026-12-20", venue: "v" })).status,
     ).toBe(401);
+  });
+});
+
+describe("matchVenue", () => {
+  const saved = [
+    { name: "Vino's Pizza-Pub-Brewery" },
+    { name: "Full Moon Records" },
+    { name: "The Hall" },
+    { name: "The Hall Annex" },
+  ];
+  it("matches exact names ignoring case and punctuation", () => {
+    expect(matchVenue("full moon records", saved)?.name).toBe("Full Moon Records");
+    expect(matchVenue("The Hall", saved)?.name).toBe("The Hall");
+  });
+  it("matches the start of exactly one saved name", () => {
+    expect(matchVenue("Vino's", saved)?.name).toBe("Vino's Pizza-Pub-Brewery");
+    expect(matchVenue("Full Moon", saved)?.name).toBe("Full Moon Records");
+  });
+  it("only matches whole leading words", () => {
+    const clubs = [{ name: "Clubhouse" }, { name: "Hall's Bar" }];
+    expect(matchVenue("Club", clubs)).toBeNull();
+    expect(matchVenue("Halls", clubs)?.name).toBe("Hall's Bar");
+  });
+  it("leaves unknown, ambiguous or too-short names unlinked", () => {
+    expect(matchVenue("508 Sherwood Ave", saved)).toBeNull();
+    expect(matchVenue("The H", saved)).toBeNull();
+    expect(matchVenue("Vin", saved)).toBeNull();
+    expect(matchVenue("", saved)).toBeNull();
+  });
+});
+
+describe("parseVenueLocation", () => {
+  it("splits street, city, state and zip", () => {
+    expect(parseVenueLocation("508 Sherwood Ave, Sherwood, AR 72120")).toEqual({
+      address: "508 Sherwood Ave",
+      city: "Sherwood",
+      state: "AR",
+      zip: "72120",
+    });
+    expect(parseVenueLocation("Conway, ar")).toEqual({
+      address: null,
+      city: "Conway",
+      state: "AR",
+      zip: null,
+    });
+  });
+  it("needs a city and a two-letter state", () => {
+    expect(parseVenueLocation(undefined)).toBeNull();
+    expect(parseVenueLocation("Little Rock")).toBeNull();
+    expect(parseVenueLocation("508 Sherwood Ave, Sherwood, Arkansas")).toBeNull();
   });
 });

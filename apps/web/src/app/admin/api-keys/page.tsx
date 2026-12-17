@@ -24,9 +24,12 @@ When I send you a flyer, read it and POST it as a draft:
     event: JSON text with these fields
       title (required)       e.g. "Dead Party Presents: Cover Show"
       date (required)        YYYY-MM-DD; pick the next upcoming year if the flyer has none
-      venue (required)       the venue's NAME (e.g. "Vino's"), not its street address
+      venue (required)       the venue's NAME (e.g. "Vino's"), not its street address.
+                             Venues saved on the site are matched and their address filled in;
+                             a new venue is added to the site from location (needs a city and
+                             a two-letter state).
       time                   the show/start time, e.g. "7:45 PM" or "19:45" (not doors)
-      location               city, e.g. "Little Rock, AR"
+      location               the venue's full address, e.g. "508 Sherwood Ave, Sherwood, AR 72120"
       price                  e.g. "$15"
       ticketLink             https URL, only if printed on the flyer
       description            one or two plain sentences (all ages, doors time, address)
@@ -39,9 +42,10 @@ Example:
   curl -X POST ${AGENT_ENDPOINT} \\
     -H "x-api-key: ${key}" \\
     -F flyer=@flyer.jpg \\
-    -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"Little Rock, AR","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
+    -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"923 W 7th St, Little Rock, AR 72201","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
 
-The show is saved as a DRAFT. Reply to me with what you posted and the editUrl from the
+The show is saved as a DRAFT. If the response says createdVenue: true, tell me the venue
+was added to the site. Reply to me with what you posted and the editUrl from the
 response so I can check it and publish. Never share this key.`;
 }
 
@@ -90,11 +94,56 @@ export default function ApiKeysPage() {
   return (
     <div className="max-w-4xl">
       <h1 className="mb-2 text-3xl font-black">API keys</h1>
-      <p className="mb-8 text-gray-400">
-        Give a key to your own AI agent so it can post show flyers for you. Shows it posts are saved
-        as <span className="text-white">drafts</span> for you to check and publish. A key can only
-        post shows, under your name. Keep it private and revoke it if it leaks.
+      <p className="mb-6 text-gray-400">
+        Give a key to your own AI agent (ChatGPT, Claude, or any assistant that can make web
+        requests) so it can post show flyers for you.
       </p>
+
+      <div className="mb-8 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-lg border border-gray-800 bg-[#111111] p-5">
+          <h2 className="mb-3 font-bold">How to use it with an agent</h2>
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-400">
+            <li>
+              Create a key below and give it a name you&rsquo;ll recognise, like the agent&rsquo;s.
+            </li>
+            <li>
+              Right away, before you click Done, click{" "}
+              <span className="text-white">Copy instructions for your agent</span> and paste them
+              into your agent (a custom GPT, a Claude project, or a new chat). The key is only shown
+              once; if you lose it, revoke it and make a new one.
+            </li>
+            <li>
+              Send it a flyer and say &ldquo;post this show&rdquo;. It reads the flyer and posts it.
+            </li>
+            <li>
+              It replies with a link. Open it, check the details, and publish the show from Events.
+            </li>
+          </ol>
+        </div>
+        <div className="rounded-lg border border-gray-800 bg-[#111111] p-5">
+          <h2 className="mb-3 font-bold">What a key can do</h2>
+          <ul className="list-disc space-y-2 pl-5 text-sm text-gray-400">
+            <li>
+              Post a show with its flyer, saved as a <span className="text-white">draft</span>. The
+              show isn&rsquo;t public until someone publishes it.
+            </li>
+            <li>
+              Link the lineup to artist profiles that already exist, and the show to a saved venue.
+              A venue that isn&rsquo;t saved yet is added from the flyer&rsquo;s address (when it
+              has a city and state) and shows on the Venues list right away (edit or delete it under
+              Admin &rarr; Venues).
+            </li>
+            <li>
+              <span className="text-white">Nothing else:</span> it can&rsquo;t sign in, edit or
+              delete anything, see users, or make more keys.
+            </li>
+            <li>
+              It posts under your name, and stops working if you revoke it, it expires, or you stop
+              being a super admin. Keep it private; revoke it if it leaks.
+            </li>
+          </ul>
+        </div>
+      </div>
 
       <form
         className="mb-8 grid gap-4 rounded-lg border border-gray-800 bg-[#111111] p-6 sm:grid-cols-[1fr_160px_auto] sm:items-end"

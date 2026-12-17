@@ -1,8 +1,9 @@
-import { events } from "@dpmedia/db/schema";
+import { events, venues } from "@dpmedia/db/schema";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
@@ -13,8 +14,70 @@ import { safeHttpUrl, truncateText } from "../../lib/security";
 import { ensureUniqueSlug, generateSlug } from "../../lib/slug";
 import { generateImagePathname, validateImageFile } from "../../lib/upload";
 
-const AGENT_ROLES = ["super_admin", "writer"] as const;
+// Keys are super_admin only: a key stops working if its owner loses super_admin.
+const AGENT_ROLES = ["super_admin"] as const;
 const EVENT_GENRES = ["COUNTRY", "EDM", "HARDCORE & ROCK", "HIP-HOP & R&B", "OTHER"] as const;
+
+const VENUE_COLUMNS = {
+  address: venues.address,
+  city: venues.city,
+  id: venues.id,
+  name: venues.name,
+  state: venues.state,
+  zip: venues.zip,
+};
+
+const venueKey = (name: string) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/** Lowercase words with apostrophes dropped and other punctuation as spaces: "vinos pizza pub brewery". */
+const venueWords = (name: string) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/['\u2019]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/**
+ * Match a flyer's venue name to a saved venue: exact (ignoring case and punctuation), or the
+ * leading whole words of exactly one saved name ("Vino's" -> "Vino's Pizza-Pub-Brewery", but
+ * "Club" never matches "Clubhouse").
+ */
+export function matchVenue<T extends { name: string }>(name: string, saved: T[]): T | null {
+  const key = venueKey(name);
+  if (!key) return null;
+  const exact = saved.find((venue) => venueKey(venue.name) === key);
+  if (exact) return exact;
+  const words = venueWords(name);
+  if (key.length < 4) return null;
+  const prefixed = saved.filter((venue) => venueWords(venue.name).startsWith(`${words} `));
+  return prefixed.length === 1 ? (prefixed[0] ?? null) : null;
+}
+
+/**
+ * Split "508 Sherwood Ave, Sherwood, AR 72120" into venue address parts. Needs at least a city
+ * and a two-letter state; anything before the city is the street address.
+ */
+export function parseVenueLocation(location: string | undefined) {
+  const parts = (location ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2) return null;
+  const stateZip = /^([A-Za-z]{2})(?:\s+(\d{5}(?:-\d{4})?))?$/.exec(parts.at(-1) ?? "");
+  const city = parts.at(-2);
+  if (!stateZip?.[1] || !city) return null;
+  return {
+    address: parts.slice(0, -2).join(", ") || null,
+    city,
+    state: stateZip[1].toUpperCase(),
+    zip: stateZip[2] ?? null,
+  };
+}
 
 /** What an agent read off a flyer. See docs/agents/post-a-show.md. */
 export const agentEventSchema = z.object({
@@ -76,26 +139,67 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
     const image = await r2Put(c.env, pathname, await flyer.arrayBuffer(), flyer.type);
 
     const db = getMusicDb(c.env);
-    const slug = await ensureUniqueSlug(db, generateSlug(input.title), undefined, "events");
-    const [created] = await db
-      .insert(events)
-      .values({
-        createdById: caller.userId,
-        date: input.date,
-        description: truncateText(input.description || `Live show at ${input.venue}`, 2000),
-        genre: input.genre ?? "OTHER",
-        image,
-        location: input.location || "Little Rock, AR",
-        price: input.price || null,
-        slug,
-        status: "draft",
-        ticketLink,
-        time: time ?? "19:00",
-        title: input.title,
-        venue: input.venue,
-      })
-      .returning({ id: events.id, slug: events.slug });
-    if (!created) throw new HTTPException(500, { message: "Failed to save the show" });
+    let venue = matchVenue(input.venue, await db.select(VENUE_COLUMNS).from(venues));
+    // A venue that isn't saved yet is created from the flyer's address, so the show links to it.
+    let createdVenue = false;
+    const newVenue = venue ? null : parseVenueLocation(input.location);
+    if (newVenue) {
+      const venueSlug = await ensureUniqueSlug(
+        db,
+        generateSlug(input.venue) || "venue",
+        undefined,
+        "venues",
+      );
+      const [inserted] = await db
+        .insert(venues)
+        .values({ ...newVenue, name: input.venue, slug: venueSlug })
+        .returning(VENUE_COLUMNS);
+      venue = inserted ?? null;
+      createdVenue = Boolean(inserted);
+    }
+    // Same format as the admin form's "Select Saved Venue".
+    const venueLocation = venue
+      ? [venue.address, venue.city, `${venue.state} ${venue.zip || ""}`.trim()]
+          .filter(Boolean)
+          .join(", ")
+      : null;
+    // If the show can't be saved, don't leave a venue we just created behind.
+    const dropCreatedVenue = async () => {
+      if (createdVenue && venue) await db.delete(venues).where(eq(venues.id, venue.id));
+    };
+    let created: { id: number; slug: string } | undefined;
+    try {
+      const slug = await ensureUniqueSlug(db, generateSlug(input.title), undefined, "events");
+      [created] = await db
+        .insert(events)
+        .values({
+          createdById: caller.userId,
+          date: input.date,
+          description: truncateText(
+            input.description || `Live show at ${venue?.name ?? input.venue}`,
+            2000,
+          ),
+          genre: input.genre ?? "OTHER",
+          image,
+          location: venueLocation || input.location || "Little Rock, AR",
+          price: input.price || null,
+          slug,
+          status: "draft",
+          ticketLink,
+          time: time ?? "19:00",
+          title: input.title,
+          venue: venue?.name ?? input.venue,
+          venueId: venue?.id ?? null,
+        })
+        .returning({ id: events.id, slug: events.slug });
+    } catch (error) {
+      await dropCreatedVenue();
+      throw error;
+    }
+    if (!created) {
+      await dropCreatedVenue();
+      throw new HTTPException(500, { message: "Failed to save the show" });
+    }
     const linked = await linkLineupArtists(db, created.id, input.artists ?? []);
     const origin = c.env.WEB_APP_URL.replace(/\/$/, "");
     return c.json(
@@ -104,6 +208,8 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
         status: "draft" as const,
         image,
         linkedArtists: linked,
+        linkedVenue: venue?.name ?? null,
+        createdVenue,
         editUrl: `${origin}/admin/events/${created.id}`,
         publicUrl: `${origin}/events/${created.slug}`,
       },
