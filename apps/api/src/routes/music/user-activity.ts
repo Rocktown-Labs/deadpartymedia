@@ -11,6 +11,7 @@ import { requireAuth } from "../../auth";
 
 import { getMusicDb as getDb } from "../../db";
 
+import { sanitizeError } from "../../lib/music/logger/sanitize";
 import { getUserStats } from "../../lib/user-stats";
 
 import type { AppEnv } from "../../bindings";
@@ -547,7 +548,11 @@ export const musicUserActivityRoutes = new Hono<AppEnv>()
     try {
       const db = getDb(c.env);
       return c.json(await getUserStats(db, userId));
-    } catch {
+    } catch (error) {
+      console.error(
+        { error: sanitizeError(error), operation: "get_user_stats", userId },
+        "Failed to fetch user stats",
+      );
       return c.json({ error: "Failed to fetch user stats" }, 500);
     }
   });

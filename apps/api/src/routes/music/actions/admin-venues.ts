@@ -11,6 +11,7 @@ import type { AppEnv } from "../../../bindings";
 import { getMusicDb } from "../../../db";
 import { formFields } from "../../../lib/form-fields";
 import { hasMusicRole } from "../../../lib/music-access";
+import { sanitizeError } from "../../../lib/music/logger/sanitize";
 import { ensureUniqueSlug, generateSlug } from "../../../lib/slug";
 function AdminVenuesActions(c: Context<AppEnv>) {
   const db = getMusicDb(c.env);
@@ -82,7 +83,10 @@ function AdminVenuesActions(c: Context<AppEnv>) {
 
       return { redirectUrl: "/admin/venues", venueId: venue.id };
     } catch (error) {
-      console.error({ error, operation: "create_venue" }, "Failed to create venue");
+      console.error(
+        { error: sanitizeError(error), operation: "create_venue" },
+        "Failed to create venue",
+      );
       throw error;
     }
   }
@@ -160,7 +164,10 @@ function AdminVenuesActions(c: Context<AppEnv>) {
 
       return { redirectUrl: "/admin/venues", venueId };
     } catch (error) {
-      console.error({ error, operation: "update_venue" }, "Failed to update venue");
+      console.error(
+        { error: sanitizeError(error), operation: "update_venue" },
+        "Failed to update venue",
+      );
       throw error;
     }
   }
@@ -183,7 +190,10 @@ function AdminVenuesActions(c: Context<AppEnv>) {
 
       return { success: true };
     } catch (error) {
-      console.error({ error, operation: "delete_venue" }, "Failed to delete venue");
+      console.error(
+        { error: sanitizeError(error), operation: "delete_venue" },
+        "Failed to delete venue",
+      );
       throw error;
     }
   }

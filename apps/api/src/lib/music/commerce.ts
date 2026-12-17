@@ -413,7 +413,11 @@ export function commerce(env: Bindings) {
       });
 
       return transformCart(data, currency);
-    } catch {
+    } catch (error) {
+      console.error(
+        { cartId, error: sanitizeError(error), operation: "get_cart" },
+        "Failed to fetch cart",
+      );
       return undefined;
     }
   }

@@ -11,6 +11,7 @@ import type { AppEnv } from "../../../bindings";
 import { getMusicDb } from "../../../db";
 import { formFields } from "../../../lib/form-fields";
 import { canEditMusic, hasMusicRole } from "../../../lib/music-access";
+import { sanitizeError } from "../../../lib/music/logger/sanitize";
 import { ensureUniqueSlug, generateSlug } from "../../../lib/slug";
 function AdminMusicActions(c: Context<AppEnv>) {
   const db = getMusicDb(c.env);
@@ -94,7 +95,10 @@ function AdminMusicActions(c: Context<AppEnv>) {
 
       return { redirectUrl: `/admin/music`, releaseId: release.id };
     } catch (error) {
-      console.error({ error, operation: "create_music_release" }, "Failed to create music release");
+      console.error(
+        { error: sanitizeError(error), operation: "create_music_release" },
+        "Failed to create music release",
+      );
       throw error;
     }
   }
@@ -190,7 +194,10 @@ function AdminMusicActions(c: Context<AppEnv>) {
 
       return { redirectUrl: `/admin/music` };
     } catch (error) {
-      console.error({ error, operation: "update_music_release" }, "Failed to update music release");
+      console.error(
+        { error: sanitizeError(error), operation: "update_music_release" },
+        "Failed to update music release",
+      );
       throw error;
     }
   }
@@ -231,7 +238,10 @@ function AdminMusicActions(c: Context<AppEnv>) {
 
       return { success: true };
     } catch (error) {
-      console.error({ error, operation: "delete_music_release" }, "Failed to delete music release");
+      console.error(
+        { error: sanitizeError(error), operation: "delete_music_release" },
+        "Failed to delete music release",
+      );
       throw error;
     }
   }
@@ -290,7 +300,7 @@ function AdminMusicActions(c: Context<AppEnv>) {
       return { count: updated.length };
     } catch (error) {
       console.error(
-        { error, operation: "bulk_update_music_release_status" },
+        { error: sanitizeError(error), operation: "bulk_update_music_release_status" },
         "Failed to bulk update status",
       );
       throw error;

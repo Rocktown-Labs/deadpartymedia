@@ -11,6 +11,7 @@ import { getMusicDb } from "../../../db";
 import { formFields } from "../../../lib/form-fields";
 import { sendMusicReleaseSubmissionNotification } from "../../../lib/music/notifications";
 import { safeHttpUrl, truncateText } from "../../../lib/security";
+import { sanitizeError } from "../../../lib/music/logger/sanitize";
 import { ensureUniqueSlug, generateSlug } from "../../../lib/slug";
 function ArtistDashboardReleasesActions(c: Context<AppEnv>) {
   const db = getMusicDb(c.env);
@@ -115,7 +116,7 @@ function ArtistDashboardReleasesActions(c: Context<AppEnv>) {
       return { redirectUrl: "/artist-dashboard/releases", releaseId: createdRelease.id };
     } catch (error) {
       console.error(
-        { error, operation: "submit_artist_release", userId },
+        { error: sanitizeError(error), operation: "submit_artist_release", userId },
         "Failed to submit release",
       );
       throw error;

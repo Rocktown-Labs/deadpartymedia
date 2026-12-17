@@ -10,6 +10,7 @@ import { requireAuth } from "../../../auth";
 import type { AppEnv } from "../../../bindings";
 import { getMusicDb } from "../../../db";
 import { formFields } from "../../../lib/form-fields";
+import { sanitizeError } from "../../../lib/music/logger/sanitize";
 import { ensureUniqueSlug, generateSlug } from "../../../lib/slug";
 function VenueDashboardEventsActions(c: Context<AppEnv>) {
   const db = getMusicDb(c.env);
@@ -116,7 +117,7 @@ function VenueDashboardEventsActions(c: Context<AppEnv>) {
       return { redirectUrl: "/venue-dashboard", eventId: event.id };
     } catch (error) {
       console.error(
-        { error, operation: "create_venue_event", userId },
+        { error: sanitizeError(error), operation: "create_venue_event", userId },
         "Failed to create venue event",
       );
       throw error;

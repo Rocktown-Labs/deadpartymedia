@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { AppEnv } from "../../bindings";
 import { commerce } from "../../lib/music/commerce";
+import { sanitizeError } from "../../lib/music/logger/sanitize";
 const key = "dead-party-cart-id";
 export const musicCommerceRoutes = new Hono<AppEnv>()
   .get("/products/:slug", zValidator("query", z.record(z.string(), z.string())), async (c) => {
@@ -39,31 +40,44 @@ export const musicCommerceRoutes = new Hono<AppEnv>()
     async (c) => {
       const api = commerce(c.env),
         data = c.req.valid("json");
-      const cart = (await api.getCart(getCookie(c, key), "USD")) || (await api.createCart());
-      if (!cart.id) throw new HTTPException(502, { message: "Cart could not be created" });
-      setCookie(c, key, cart.id, {
-        httpOnly: true,
-        secure: c.env.WEB_APP_URL.startsWith("https:"),
-        sameSite: "Lax",
-        path: "/",
-        maxAge: 30 * 86400,
-      });
-      const line = cart.lines.find((line) => line.merchandise.id === data.merchandiseId);
-      const result =
-        data.operation === "add"
-          ? await api.addToCart(cart.id, [
-              { merchandiseId: data.merchandiseId, quantity: data.quantity },
-            ])
-          : (data.operation === "delete" || data.quantity === 0) && line?.id
-            ? await api.removeFromCart(cart.id, [line.merchandise.id])
-            : line?.id
-              ? await api.updateCart(cart.id, [
-                  { id: line.id, merchandiseId: data.merchandiseId, quantity: data.quantity },
-                ])
-              : await api.addToCart(cart.id, [
-                  { merchandiseId: data.merchandiseId, quantity: data.quantity },
-                ]);
-      return c.json(result);
+      try {
+        const cart = (await api.getCart(getCookie(c, key), "USD")) || (await api.createCart());
+        if (!cart.id) throw new HTTPException(502, { message: "Cart could not be created" });
+        setCookie(c, key, cart.id, {
+          httpOnly: true,
+          secure: c.env.WEB_APP_URL.startsWith("https:"),
+          sameSite: "Lax",
+          path: "/",
+          maxAge: 30 * 86400,
+        });
+        const line = cart.lines.find((line) => line.merchandise.id === data.merchandiseId);
+        const result =
+          data.operation === "add"
+            ? await api.addToCart(cart.id, [
+                { merchandiseId: data.merchandiseId, quantity: data.quantity },
+              ])
+            : (data.operation === "delete" || data.quantity === 0) && line?.id
+              ? await api.removeFromCart(cart.id, [line.merchandise.id])
+              : line?.id
+                ? await api.updateCart(cart.id, [
+                    { id: line.id, merchandiseId: data.merchandiseId, quantity: data.quantity },
+                  ])
+                : await api.addToCart(cart.id, [
+                    { merchandiseId: data.merchandiseId, quantity: data.quantity },
+                  ]);
+        return c.json(result);
+      } catch (error) {
+        console.error(
+          {
+            error: sanitizeError(error),
+            merchandiseId: data.merchandiseId,
+            operation: "update_cart_items",
+            quantity: data.quantity,
+          },
+          "Failed to update cart items",
+        );
+        throw error;
+      }
     },
   )
   .get("/checkout", async (c) => {
