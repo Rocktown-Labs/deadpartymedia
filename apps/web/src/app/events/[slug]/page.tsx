@@ -41,4 +41,11 @@ export default function EventDetailPage({ data }: { data: Awaited<ReturnType<typ
 
 export const loadPageMetadata = createServerFn({ method: "GET" })
   .validator((params: { slug: string }) => params)
-  .handler(({ data }) => generateMetadata({ params: Promise.resolve(data) }));
+  .handler(async ({ data }) => {
+    const res = await getMusicApi().events[":slug"].$get({ param: { slug: data.slug }, query: {} });
+    // null tells the route to answer a real 404; other API failures keep the page's own fallback.
+    if ((res.status as number) === 404) {
+      return null;
+    }
+    return generateMetadata({ params: Promise.resolve(data) });
+  });
