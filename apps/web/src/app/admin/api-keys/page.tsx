@@ -35,7 +35,8 @@ When I send you a flyer, read it and POST it as a draft:
       description            one or two plain sentences (all ages, doors time, address)
       artists                list of PERFORMERS on the bill. For cover shows, list the
                              band playing (Crybabie), not the band being covered
-                             (Britney Spears).
+                             (Britney Spears). Performers not on the site yet get a
+                             new artist profile, linked to the show.
       genre                  one of COUNTRY, EDM, HARDCORE & ROCK, HIP-HOP & R&B, OTHER
 
 Example:
@@ -45,7 +46,8 @@ Example:
     -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"923 W 7th St, Little Rock, AR 72201","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
 
 The show is saved as a DRAFT. If the response says createdVenue: true, tell me the venue
-was added to the site. Reply to me with what you posted and the editUrl from the
+was added to the site, and list any createdArtists (new artist profiles). A 409 means the
+show is already on the site: send me its editUrl instead. Reply to me with what you posted and the editUrl from the
 response so I can check it and publish. Never share this key.`;
 }
 
@@ -128,10 +130,11 @@ export default function ApiKeysPage() {
               show isn&rsquo;t public until someone publishes it.
             </li>
             <li>
-              Link the lineup to artist profiles that already exist, and the show to a saved venue.
-              A venue that isn&rsquo;t saved yet is added from the flyer&rsquo;s address (when it
-              has a city and state) and shows on the Venues list right away (edit or delete it under
-              Admin &rarr; Venues).
+              Link the lineup to artist profiles, creating a placeholder profile (&ldquo;Profile
+              pending update&rdquo;) for any performer who isn&rsquo;t on the site yet, the same as
+              the flyer import does. Link the show to a saved venue. A venue that isn&rsquo;t saved
+              yet is added from the flyer&rsquo;s address (when it has a city and state) and shows
+              on the Venues list right away (edit or delete it under Admin &rarr; Venues).
             </li>
             <li>
               <span className="text-white">Nothing else:</span> it can&rsquo;t sign in, edit or

@@ -1,5 +1,6 @@
 import { artists, eventArtists } from "@dpmedia/db/schema";
 import type { getMusicDb } from "../db";
+import { ensureUniqueSlug, generateSlug } from "./slug";
 
 /** Helpers for community show submissions (POST /api/music/events). */
 
@@ -88,4 +89,86 @@ export async function linkLineupArtists(
     console.error("[api] link lineup:", error);
     return [];
   }
+}
+
+/**
+ * Compare artist names by their letters and digits only, like the admin flyer import, but
+ * accent- and script-aware so "Muñoz" matches "Munoz" and non-Latin names still get a key.
+ */
+export function artistNameKey(name: string): string {
+  return name
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * Link a lineup to an event, creating an unclaimed stub profile ("Profile pending update.")
+ * for any performer who isn't on the site yet, the same stub the admin flyer import makes.
+ * Admin-only: community submissions use `linkLineupArtists`, which never creates artists.
+ */
+export async function linkOrCreateLineupArtists(
+  db: ReturnType<typeof getMusicDb>,
+  eventId: number,
+  names: readonly string[],
+  stub: { genre: (typeof artists.$inferInsert)["genre"]; location: string },
+): Promise<{ linked: string[]; created: string[] }> {
+  // The show is already saved, so a failure here is logged and the post still succeeds.
+  try {
+    return await linkOrCreate(db, eventId, names, stub);
+  } catch (error) {
+    console.error("[api] link or create lineup:", error);
+    return { linked: [], created: [] };
+  }
+}
+
+async function linkOrCreate(
+  db: ReturnType<typeof getMusicDb>,
+  eventId: number,
+  names: readonly string[],
+  stub: { genre: (typeof artists.$inferInsert)["genre"]; location: string },
+): Promise<{ linked: string[]; created: string[] }> {
+  const wanted = new Map<string, string>();
+  for (const raw of names) {
+    const name = raw.trim().replaceAll(/\s+/g, " ").slice(0, 150);
+    const key = artistNameKey(name);
+    if (key && !wanted.has(key)) wanted.set(key, name);
+  }
+  if (wanted.size === 0) return { linked: [], created: [] };
+
+  const saved = await db.select({ id: artists.id, name: artists.name }).from(artists);
+  const byKey = new Map(saved.map((artist) => [artistNameKey(artist.name), artist]));
+  const linked: { id: number; name: string }[] = [];
+  const created: string[] = [];
+  for (const [key, name] of wanted) {
+    const existing = byKey.get(key);
+    if (existing) {
+      linked.push(existing);
+      continue;
+    }
+    const slug = await ensureUniqueSlug(db, generateSlug(name) || "artist", undefined, "artists");
+    const [artist] = await db
+      .insert(artists)
+      .values({
+        bio: "Profile pending update.",
+        claimed: false,
+        genre: stub.genre,
+        location: stub.location,
+        name,
+        slug,
+      })
+      .returning({ id: artists.id, name: artists.name });
+    if (artist) {
+      linked.push(artist);
+      created.push(artist.name);
+    }
+  }
+  if (linked.length > 0) {
+    await db
+      .insert(eventArtists)
+      .values(linked.map((artist) => ({ artistId: artist.id, eventId })))
+      .onConflictDoNothing();
+  }
+  return { linked: linked.map((artist) => artist.name), created };
 }

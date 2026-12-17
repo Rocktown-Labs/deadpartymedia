@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { eq } from "drizzle-orm";
-import { events, venues } from "@dpmedia/db/schema";
+import { artists, eventArtists, events, venues } from "@dpmedia/db/schema";
 import { app } from "../src/index";
 import { getMusicDb } from "../src/db";
 import { matchVenue, parseVenueLocation } from "../src/routes/music/agent";
@@ -105,6 +105,64 @@ describe("API keys for agent posting", () => {
       venueId: vinos?.id,
       venue: "Vino's Pizza-Pub-Brewery",
       location: "923 W 7th St, Little Rock, AR",
+    });
+
+    // Performers not on the site get a stub profile linked to the show; known ones are reused.
+    expect(body).toMatchObject({
+      linkedArtists: ["Crybabie", "Aurora the Band"],
+      createdArtists: ["Crybabie", "Aurora the Band"],
+    });
+    const stub = await getMusicDb(env).select().from(artists).where(eq(artists.name, "Crybabie"));
+    expect(stub).toHaveLength(1);
+    expect(stub[0]).toMatchObject({
+      bio: "Profile pending update.",
+      claimed: false,
+      location: "Little Rock, AR",
+    });
+    const lineup = await getMusicDb(env)
+      .select()
+      .from(eventArtists)
+      .where(eq(eventArtists.eventId, body.id));
+    expect(lineup).toHaveLength(2);
+    const encore = await postShow(key, {
+      title: "Encore",
+      date: "2026-12-19",
+      venue: "Vino's",
+      artists: ["crybabie", "Crybabie!", "New Band"],
+    });
+    expect(await encore.json()).toMatchObject({
+      linkedArtists: ["Crybabie", "New Band"],
+      createdArtists: ["New Band"],
+    });
+    expect(
+      await getMusicDb(env).select().from(artists).where(eq(artists.name, "Crybabie")),
+    ).toHaveLength(1);
+
+    // The same show twice (title, venue and date, any case) is refused and points at the first.
+    const dupe = await postShow(key, {
+      title: "dead party presents: cover show",
+      date: "2026-12-18",
+      venue: "Vino's",
+    });
+    expect(dupe.status).toBe(409);
+    expect(await dupe.json()).toMatchObject({ id: body.id });
+    // Same title and day somewhere else is a different show.
+    const elsewhere = await postShow(key, {
+      title: "Dead Party Presents: Cover Show",
+      date: "2026-12-18",
+      venue: "Somewhere Else",
+    });
+    expect(elsewhere.status).toBe(201);
+    // Accents match the saved name; names with no Latin letters still get a profile.
+    const accents = await postShow(key, {
+      title: "Accents",
+      date: "2026-12-22",
+      venue: "Vino's",
+      artists: ["Crybabié", "東京"],
+    });
+    expect(await accents.json()).toMatchObject({
+      linkedArtists: ["Crybabie", "東京"],
+      createdArtists: ["東京"],
     });
 
     // A venue that isn't saved yet is created from the address, then reused.
