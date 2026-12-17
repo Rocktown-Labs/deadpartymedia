@@ -90,11 +90,49 @@ export default function ApiKeysPage() {
   return (
     <div className="max-w-4xl">
       <h1 className="mb-2 text-3xl font-black">API keys</h1>
-      <p className="mb-8 text-gray-400">
-        Give a key to your own AI agent so it can post show flyers for you. Shows it posts are saved
-        as <span className="text-white">drafts</span> for you to check and publish. A key can only
-        post shows, under your name. Keep it private and revoke it if it leaks.
+      <p className="mb-6 text-gray-400">
+        Give a key to your own AI agent (ChatGPT, Claude, or any assistant that can make web
+        requests) so it can post show flyers for you.
       </p>
+
+      <div className="mb-8 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-lg border border-gray-800 bg-[#111111] p-5">
+          <h2 className="mb-3 font-bold">How to use it with an agent</h2>
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-gray-400">
+            <li>
+              Create a key below and give it a name you&rsquo;ll recognise, like the agent&rsquo;s.
+            </li>
+            <li>
+              Click <span className="text-white">Copy instructions for your agent</span> and paste
+              them into your agent (a custom GPT, a Claude project, or a new chat).
+            </li>
+            <li>
+              Send it a flyer and say &ldquo;post this show&rdquo;. It reads the flyer and posts it.
+            </li>
+            <li>
+              It replies with a link. Open it, check the details, and publish the show from Events.
+            </li>
+          </ol>
+        </div>
+        <div className="rounded-lg border border-gray-800 bg-[#111111] p-5">
+          <h2 className="mb-3 font-bold">What a key can do</h2>
+          <ul className="list-disc space-y-2 pl-5 text-sm text-gray-400">
+            <li>
+              Post a show with its flyer, saved as a <span className="text-white">draft</span>.
+              Nothing goes public until someone publishes it.
+            </li>
+            <li>Link the lineup to artist profiles that already exist on the site.</li>
+            <li>
+              <span className="text-white">Nothing else:</span> it can&rsquo;t sign in, edit or
+              delete anything, see users, or make more keys.
+            </li>
+            <li>
+              It posts under your name, and stops working if you revoke it, it expires, or you stop
+              being a super admin. Keep it private; revoke it if it leaks.
+            </li>
+          </ul>
+        </div>
+      </div>
 
       <form
         className="mb-8 grid gap-4 rounded-lg border border-gray-800 bg-[#111111] p-6 sm:grid-cols-[1fr_160px_auto] sm:items-end"

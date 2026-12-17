@@ -130,6 +130,23 @@ describe("API keys for agent posting", () => {
     ).toBe(401);
   });
 
+  it("stops a key working once its owner is no longer a super_admin", async () => {
+    const owner = await signUp("keys-demoted@example.test");
+    await grant(owner, "music", "super_admin");
+    const created = await client(owner.cookie).music.admin["api-keys"].$post({
+      json: { name: "Demoted" },
+    });
+    expect(created.status).toBe(201);
+    const { key } = (await created.json()) as { key: string };
+    await env.AUTH_DB.prepare(
+      "UPDATE app_membership SET role = 'writer' WHERE user_id = ? AND app = 'music'",
+    )
+      .bind(owner.userId)
+      .run();
+    const res = await postShow(key, { title: "Demoted post", date: "2026-12-20", venue: "Vino's" });
+    expect(res.status).toBe(403);
+  });
+
   it("checks the key before the body", async () => {
     const res = await app.request(
       "http://localhost:3000/music/agent/events",

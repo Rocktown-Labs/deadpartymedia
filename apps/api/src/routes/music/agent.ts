@@ -13,7 +13,8 @@ import { safeHttpUrl, truncateText } from "../../lib/security";
 import { ensureUniqueSlug, generateSlug } from "../../lib/slug";
 import { generateImagePathname, validateImageFile } from "../../lib/upload";
 
-const AGENT_ROLES = ["super_admin", "writer"] as const;
+// Keys are super_admin only: a key stops working if its owner loses super_admin.
+const AGENT_ROLES = ["super_admin"] as const;
 const EVENT_GENRES = ["COUNTRY", "EDM", "HARDCORE & ROCK", "HIP-HOP & R&B", "OTHER"] as const;
 
 /** What an agent read off a flyer. See docs/agents/post-a-show.md. */
