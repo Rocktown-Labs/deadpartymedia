@@ -92,8 +92,8 @@ export default function ApiKeysPage() {
       <h1 className="mb-2 text-3xl font-black">API keys</h1>
       <p className="mb-8 text-gray-400">
         Give a key to your own AI agent so it can post show flyers for you. Shows it posts are saved
-        as <span className="text-white">drafts</span> for you to check and publish. A key acts as
-        you, so keep it private and revoke it if it leaks.
+        as <span className="text-white">drafts</span> for you to check and publish. A key can only
+        post shows, under your name. Keep it private and revoke it if it leaks.
       </p>
 
       <form

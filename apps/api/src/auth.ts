@@ -6,9 +6,16 @@ import { HTTPException } from "hono/http-exception";
 import type { AppEnv, AuthContext, Bindings } from "./bindings";
 
 type Application = "arts" | "music";
+/** The only routes an API key (x-api-key) may call. See docs/agents/post-a-show.md. */
+const API_KEY_PATHS = new Set(["/music/agent/events"]);
 export function sessionAuth(app: Application): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     c.set("auth", null);
+    // API keys are for agents posting shows, nothing else: a key must not work as a full
+    // super_admin login elsewhere (agents read untrusted flyers, so assume a key can leak).
+    if (c.req.raw.headers.has("x-api-key") && !API_KEY_PATHS.has(c.req.path)) {
+      throw new HTTPException(403, { message: "API keys can only be used to post shows" });
+    }
     const result = await getSessionOrReject(c.env, c.req.raw.headers);
     if (result) {
       c.header("Cache-Control", "private, no-store");

@@ -92,6 +92,20 @@ describe("API keys for agent posting", () => {
 
     expect((await postShow(key, { title: "x", date: "18 Dec", venue: "v" })).status).toBe(400);
 
+    // The key only works for posting shows, not as a super_admin login elsewhere.
+    for (const path of [
+      "/music/admin/api-keys",
+      "/music/admin/invitations",
+      "/arts/admin/overview",
+    ]) {
+      const other = await app.request(
+        `http://localhost:3000${path}`,
+        { headers: { "x-api-key": key } },
+        env,
+      );
+      expect({ path, status: other.status }).toEqual({ path, status: 403 });
+    }
+
     const revoked = await client(admin.cookie).music.admin["api-keys"][":id"].$delete({
       param: { id },
     });
