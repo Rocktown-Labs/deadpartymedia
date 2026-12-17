@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
@@ -17,23 +18,43 @@ import { generateImagePathname, validateImageFile } from "../../lib/upload";
 const AGENT_ROLES = ["super_admin"] as const;
 const EVENT_GENRES = ["COUNTRY", "EDM", "HARDCORE & ROCK", "HIP-HOP & R&B", "OTHER"] as const;
 
+const VENUE_COLUMNS = {
+  address: venues.address,
+  city: venues.city,
+  id: venues.id,
+  name: venues.name,
+  state: venues.state,
+  zip: venues.zip,
+};
+
 const venueKey = (name: string) =>
   name
     .normalize("NFKD")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
+/** Lowercase words with apostrophes dropped and other punctuation as spaces: "vinos pizza pub brewery". */
+const venueWords = (name: string) =>
+  name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/['\u2019]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
 /**
  * Match a flyer's venue name to a saved venue: exact (ignoring case and punctuation), or the
- * start of exactly one saved name ("Vino's" -> "Vino's Pizza-Pub-Brewery").
+ * leading whole words of exactly one saved name ("Vino's" -> "Vino's Pizza-Pub-Brewery", but
+ * "Club" never matches "Clubhouse").
  */
 export function matchVenue<T extends { name: string }>(name: string, saved: T[]): T | null {
   const key = venueKey(name);
   if (!key) return null;
   const exact = saved.find((venue) => venueKey(venue.name) === key);
   if (exact) return exact;
+  const words = venueWords(name);
   if (key.length < 4) return null;
-  const prefixed = saved.filter((venue) => venueKey(venue.name).startsWith(key));
+  const prefixed = saved.filter((venue) => venueWords(venue.name).startsWith(`${words} `));
   return prefixed.length === 1 ? (prefixed[0] ?? null) : null;
 }
 
@@ -118,35 +139,21 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
     const image = await r2Put(c.env, pathname, await flyer.arrayBuffer(), flyer.type);
 
     const db = getMusicDb(c.env);
-    let venue = matchVenue(
-      input.venue,
-      await db
-        .select({
-          address: venues.address,
-          city: venues.city,
-          id: venues.id,
-          name: venues.name,
-          state: venues.state,
-          zip: venues.zip,
-        })
-        .from(venues),
-    );
+    let venue = matchVenue(input.venue, await db.select(VENUE_COLUMNS).from(venues));
     // A venue that isn't saved yet is created from the flyer's address, so the show links to it.
     let createdVenue = false;
     const newVenue = venue ? null : parseVenueLocation(input.location);
     if (newVenue) {
-      const venueSlug = await ensureUniqueSlug(db, generateSlug(input.venue), undefined, "venues");
+      const venueSlug = await ensureUniqueSlug(
+        db,
+        generateSlug(input.venue) || "venue",
+        undefined,
+        "venues",
+      );
       const [inserted] = await db
         .insert(venues)
         .values({ ...newVenue, name: input.venue, slug: venueSlug })
-        .returning({
-          address: venues.address,
-          city: venues.city,
-          id: venues.id,
-          name: venues.name,
-          state: venues.state,
-          zip: venues.zip,
-        });
+        .returning(VENUE_COLUMNS);
       venue = inserted ?? null;
       createdVenue = Boolean(inserted);
     }
@@ -156,30 +163,43 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
           .filter(Boolean)
           .join(", ")
       : null;
-    const slug = await ensureUniqueSlug(db, generateSlug(input.title), undefined, "events");
-    const [created] = await db
-      .insert(events)
-      .values({
-        createdById: caller.userId,
-        date: input.date,
-        description: truncateText(
-          input.description || `Live show at ${venue?.name ?? input.venue}`,
-          2000,
-        ),
-        genre: input.genre ?? "OTHER",
-        image,
-        location: venueLocation || input.location || "Little Rock, AR",
-        price: input.price || null,
-        slug,
-        status: "draft",
-        ticketLink,
-        time: time ?? "19:00",
-        title: input.title,
-        venue: venue?.name ?? input.venue,
-        venueId: venue?.id ?? null,
-      })
-      .returning({ id: events.id, slug: events.slug });
-    if (!created) throw new HTTPException(500, { message: "Failed to save the show" });
+    // If the show can't be saved, don't leave a venue we just created behind.
+    const dropCreatedVenue = async () => {
+      if (createdVenue && venue) await db.delete(venues).where(eq(venues.id, venue.id));
+    };
+    let created: { id: number; slug: string } | undefined;
+    try {
+      const slug = await ensureUniqueSlug(db, generateSlug(input.title), undefined, "events");
+      [created] = await db
+        .insert(events)
+        .values({
+          createdById: caller.userId,
+          date: input.date,
+          description: truncateText(
+            input.description || `Live show at ${venue?.name ?? input.venue}`,
+            2000,
+          ),
+          genre: input.genre ?? "OTHER",
+          image,
+          location: venueLocation || input.location || "Little Rock, AR",
+          price: input.price || null,
+          slug,
+          status: "draft",
+          ticketLink,
+          time: time ?? "19:00",
+          title: input.title,
+          venue: venue?.name ?? input.venue,
+          venueId: venue?.id ?? null,
+        })
+        .returning({ id: events.id, slug: events.slug });
+    } catch (error) {
+      await dropCreatedVenue();
+      throw error;
+    }
+    if (!created) {
+      await dropCreatedVenue();
+      throw new HTTPException(500, { message: "Failed to save the show" });
+    }
     const linked = await linkLineupArtists(db, created.id, input.artists ?? []);
     const origin = c.env.WEB_APP_URL.replace(/\/$/, "");
     return c.json(

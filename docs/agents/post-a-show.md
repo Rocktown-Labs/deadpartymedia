@@ -37,10 +37,10 @@ Content-Type: multipart/form-data
 curl -X POST https://api.deadpartymedia.com/music/agent/events \
   -H "x-api-key: $DEADPARTY_API_KEY" \
   -F flyer=@cover-show.jpg \
-  -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"Little Rock, AR","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
+  -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"923 W 7th St, Little Rock, AR 72201","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
 ```
 
-`201` returns `{ id, status: "draft", image, linkedArtists, linkedVenue, createdVenue, editUrl, publicUrl }`. Send the
+`201` returns `{ id, status: "draft", image, linkedArtists, linkedVenue, createdVenue, editUrl, publicUrl }`. If `createdVenue` is `true`, say the venue was added. Send the
 `editUrl` back to the person so they can check and publish the show.
 
 Errors: `400` with `issues` for bad fields, `401` for a missing, revoked or expired key, `403`

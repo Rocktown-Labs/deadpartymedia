@@ -233,6 +233,11 @@ describe("matchVenue", () => {
     expect(matchVenue("Vino's", saved)?.name).toBe("Vino's Pizza-Pub-Brewery");
     expect(matchVenue("Full Moon", saved)?.name).toBe("Full Moon Records");
   });
+  it("only matches whole leading words", () => {
+    const clubs = [{ name: "Clubhouse" }, { name: "Hall's Bar" }];
+    expect(matchVenue("Club", clubs)).toBeNull();
+    expect(matchVenue("Halls", clubs)?.name).toBe("Hall's Bar");
+  });
   it("leaves unknown, ambiguous or too-short names unlinked", () => {
     expect(matchVenue("508 Sherwood Ave", saved)).toBeNull();
     expect(matchVenue("The H", saved)).toBeNull();

@@ -26,7 +26,8 @@ When I send you a flyer, read it and POST it as a draft:
       date (required)        YYYY-MM-DD; pick the next upcoming year if the flyer has none
       venue (required)       the venue's NAME (e.g. "Vino's"), not its street address.
                              Venues saved on the site are matched and their address filled in;
-                             a new venue is added to the site from location.
+                             a new venue is added to the site from location (needs a city and
+                             a two-letter state).
       time                   the show/start time, e.g. "7:45 PM" or "19:45" (not doors)
       location               the venue's full address, e.g. "508 Sherwood Ave, Sherwood, AR 72120"
       price                  e.g. "$15"
@@ -41,9 +42,10 @@ Example:
   curl -X POST ${AGENT_ENDPOINT} \\
     -H "x-api-key: ${key}" \\
     -F flyer=@flyer.jpg \\
-    -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"Little Rock, AR","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
+    -F 'event={"title":"Dead Party Presents: Cover Show","date":"2026-12-18","time":"7:45 PM","venue":"Vino'"'"'s","location":"923 W 7th St, Little Rock, AR 72201","price":"$15","artists":["Crybabie","Aurora the Band","Render","FKN Slayer"]}'
 
-The show is saved as a DRAFT. Reply to me with what you posted and the editUrl from the
+The show is saved as a DRAFT. If the response says createdVenue: true, tell me the venue
+was added to the site. Reply to me with what you posted and the editUrl from the
 response so I can check it and publish. Never share this key.`;
 }
 
@@ -127,8 +129,9 @@ export default function ApiKeysPage() {
             </li>
             <li>
               Link the lineup to artist profiles that already exist, and the show to a saved venue.
-              A venue that isn&rsquo;t saved yet is added from the flyer&rsquo;s address and shows
-              on the Venues list right away (edit or delete it under Admin &rarr; Venues).
+              A venue that isn&rsquo;t saved yet is added from the flyer&rsquo;s address (when it
+              has a city and state) and shows on the Venues list right away (edit or delete it under
+              Admin &rarr; Venues).
             </li>
             <li>
               <span className="text-white">Nothing else:</span> it can&rsquo;t sign in, edit or
