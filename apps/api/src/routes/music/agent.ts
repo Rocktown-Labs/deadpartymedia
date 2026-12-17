@@ -3,12 +3,12 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
 import { getMusicDb } from "../../db";
-import { linkLineupArtists, normalizeEventTime } from "../../lib/event-submission";
+import { linkOrCreateLineupArtists, normalizeEventTime } from "../../lib/event-submission";
 import { r2Put } from "../../lib/r2";
 import { safeHttpUrl, truncateText } from "../../lib/security";
 import { ensureUniqueSlug, generateSlug } from "../../lib/slug";
@@ -132,13 +132,35 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
     if (input.time && !time) {
       throw new HTTPException(400, { message: "time must look like 19:30 or 7:30 PM" });
     }
+    const db = getMusicDb(c.env);
+    // Same rule as the admin flyer import: one show per title per day.
+    const [duplicate] = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        and(
+          eq(events.date, input.date),
+          sql`lower(${events.title}) = ${input.title.toLowerCase()}`,
+        ),
+      )
+      .limit(1);
+    if (duplicate) {
+      const origin = c.env.WEB_APP_URL.replace(/\/$/, "");
+      return c.json(
+        {
+          error: "This show is already on the site",
+          id: duplicate.id,
+          editUrl: `${origin}/admin/events/${duplicate.id}`,
+        },
+        409,
+      );
+    }
     const validation = validateImageFile(flyer);
     if (!validation.valid) throw new HTTPException(400, { message: validation.error });
 
     const pathname = `uploads/${caller.userId}/${crypto.randomUUID()}-${generateImagePathname("event", flyer.name)}`;
     const image = await r2Put(c.env, pathname, await flyer.arrayBuffer(), flyer.type);
 
-    const db = getMusicDb(c.env);
     let venue = matchVenue(input.venue, await db.select(VENUE_COLUMNS).from(venues));
     // A venue that isn't saved yet is created from the flyer's address, so the show links to it.
     let createdVenue = false;
@@ -200,14 +222,19 @@ export const musicAgentRoutes = new Hono<AppEnv>().post(
       await dropCreatedVenue();
       throw new HTTPException(500, { message: "Failed to save the show" });
     }
-    const linked = await linkLineupArtists(db, created.id, input.artists ?? []);
+    // Performers who aren't on the site yet get a stub profile, like the admin flyer import.
+    const lineup = await linkOrCreateLineupArtists(db, created.id, input.artists ?? [], {
+      genre: input.genre ?? "OTHER",
+      location: venue ? `${venue.city}, ${venue.state}` : "Arkansas",
+    });
     const origin = c.env.WEB_APP_URL.replace(/\/$/, "");
     return c.json(
       {
         id: created.id,
         status: "draft" as const,
         image,
-        linkedArtists: linked,
+        linkedArtists: lineup.linked,
+        createdArtists: lineup.created,
         linkedVenue: venue?.name ?? null,
         createdVenue,
         editUrl: `${origin}/admin/events/${created.id}`,
