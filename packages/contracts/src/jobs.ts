@@ -6,7 +6,10 @@ export const backfillRequestSchema = z.object({
   status: z.enum(["draft", "published"]).default("published"),
   source: z.enum(["wordpress", "local_drafts"]).default("wordpress"),
 });
-export type BackfillInput = z.infer<typeof backfillRequestSchema> & { runId: string };
+export type BackfillInput = z.infer<typeof backfillRequestSchema> & {
+  runId: string;
+  preserveExistingStatus?: boolean;
+};
 export interface DedupeInput {
   runId: string;
 }

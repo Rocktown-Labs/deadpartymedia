@@ -1,6 +1,7 @@
 import { env, introspectWorkflowInstance } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { app } from "../src/index";
+import { claimBackfillLock, releaseBackfillLock } from "../src/jobs/backfill-coordinator";
 import { renderOgHtml } from "../src/routes/music/og";
 import { eq } from "drizzle-orm";
 import { getMusicDb } from "../src/db";
@@ -11,8 +12,11 @@ import {
   articleComments,
   postArtists,
   backfillRuns,
+  postImportSources,
 } from "@dpmedia/db/schema";
 import { client, grant, signUp, type TestIdentity } from "./helpers";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("music native D1 API", () => {
   let admin: TestIdentity, writer: TestIdentity, fan: TestIdentity, artsAdmin: TestIdentity;
@@ -426,6 +430,186 @@ describe("music native D1 API", () => {
       ),
     ).toEqual([202]);
   });
+  it("keeps manual backfill super_admin-only and denies API-key auth", async () => {
+    const request = (cookie = "", extra: Record<string, string> = {}) =>
+      app.request(
+        "http://localhost:3000/music/workflow/backfill",
+        {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3001",
+            "content-type": "application/json",
+            ...(cookie ? { cookie } : {}),
+            ...extra,
+          },
+          body: JSON.stringify({
+            authorId: admin.userId,
+            limit: 1,
+            offset: 9999,
+            source: "local_drafts",
+            status: "draft",
+          }),
+        },
+        env,
+      );
+    expect((await request()).status).toBe(401);
+    expect((await request(writer.cookie)).status).toBe(403);
+    expect((await request(fan.cookie)).status).toBe(403);
+    expect((await request("", { "x-api-key": "not-a-session" })).status).toBe(403);
+
+    const accepted = await request(admin.cookie);
+    expect(accepted.status).toBe(200);
+    const response = (await accepted.json()) as { runId: string };
+    await using workflow = await introspectWorkflowInstance(env.BACKFILL, response.runId);
+    await workflow.waitForStatus("complete");
+  });
+
+  it("atomically rejects overlapping backfill claims", async () => {
+    const firstRunId = crypto.randomUUID();
+    const secondRunId = crypto.randomUUID();
+    const claims = await Promise.all([
+      claimBackfillLock(env.MUSIC_DB, firstRunId),
+      claimBackfillLock(env.MUSIC_DB, secondRunId),
+    ]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    await releaseBackfillLock(env.MUSIC_DB, claims[0] ? firstRunId : secondRunId);
+  });
+
+  it("updates imported source metadata once and preserves published editorial content", async () => {
+    const db = getMusicDb(env);
+    const url = "https://deadpartymedia.wordpress.com/2026/12/28/source-update-fixture/";
+    await db.insert(posts).values({
+      id: 901,
+      title: "Local editorial title",
+      slug: "local-editorial-title",
+      category: "OTHER",
+      excerpt: "Local excerpt",
+      content: "Local edited body",
+      authorId: admin.userId,
+      status: "published",
+      vertical: "music",
+      tags: ["old-tag"],
+      updatedAt: new Date("2026-12-28T00:00:00Z"),
+    });
+    await db.insert(postImportSources).values({
+      postId: 901,
+      sourceAuthorSlug: "old-author",
+      sourceCategoriesJson: JSON.stringify(["Old"]),
+      sourceModifiedAt: new Date("2026-12-28T00:00:00Z"),
+      sourcePublishedAt: new Date("2026-12-28T00:00:00Z"),
+      sourceUrl: url,
+    });
+    const draftUrl = "https://deadpartymedia.wordpress.com/2026/12/28/source-draft-fixture/";
+    await db.insert(posts).values({
+      id: 902,
+      title: "Local draft title",
+      slug: "local-editorial-draft",
+      category: "OTHER",
+      excerpt: "Local draft excerpt",
+      content: "Local draft body",
+      authorId: admin.userId,
+      status: "draft",
+      vertical: "music",
+      tags: ["draft-old-tag"],
+    });
+    await db.insert(postImportSources).values({
+      postId: 902,
+      sourceAuthorSlug: "old-author",
+      sourceCategoriesJson: JSON.stringify(["Old"]),
+      sourceModifiedAt: new Date("2026-12-28T00:00:00Z"),
+      sourcePublishedAt: new Date("2026-12-28T00:00:00Z"),
+      sourceUrl: draftUrl,
+    });
+    const feed = {
+      posts: [
+        {
+          ID: 630,
+          title: "Source title changed",
+          URL: url,
+          excerpt: "Source excerpt changed",
+          content: "<p>Source body changed</p>",
+          date: "2026-12-28T00:00:00Z",
+          modified: "2026-12-29T00:14:39Z",
+          author: { name: "Petty Vandalism", nice_name: "pettyvandalism" },
+          categories: { Updated: {} },
+          tags: { "new-tag": {} },
+        },
+        {
+          ID: 631,
+          title: "Draft source title",
+          URL: draftUrl,
+          excerpt: "New source excerpt",
+          content: "<p>New source body</p>",
+          date: "2026-12-28T00:00:00Z",
+          modified: "2026-12-29T01:00:00Z",
+          author: { name: "Petty Vandalism", nice_name: "pettyvandalism" },
+          categories: { Updated: {} },
+          tags: { "new-draft-tag": {} },
+        },
+      ],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(feed));
+
+    const run = async () => {
+      const runId = crypto.randomUUID();
+      await db.insert(backfillRuns).values({
+        runId,
+        status: "running",
+        totalPosts: 1,
+        processedPosts: 0,
+        results: [],
+      });
+      await using workflow = await introspectWorkflowInstance(env.BACKFILL, runId);
+      await workflow.modify(async (modifier) => modifier.disableSleeps());
+      await env.BACKFILL.create({
+        id: runId,
+        params: {
+          runId,
+          authorId: admin.userId,
+          limit: 1,
+          offset: 0,
+          source: "wordpress",
+          status: "published",
+          preserveExistingStatus: true,
+        },
+      });
+      await workflow.waitForStatus("complete");
+      return (await workflow.getOutput()) as {
+        results: Array<{ sourceMetadataUpdated?: boolean; tagsUpdated?: boolean }>;
+      };
+    };
+
+    const firstResult = await run();
+    const [afterFirst] = await db.select().from(posts).where(eq(posts.id, 901));
+    const [sourceAfterFirst] = await db
+      .select()
+      .from(postImportSources)
+      .where(eq(postImportSources.postId, 901));
+    expect(firstResult.results[0]).toMatchObject({
+      sourceMetadataUpdated: true,
+      tagsUpdated: true,
+    });
+    expect(afterFirst?.title).toBe("Local editorial title");
+    expect(afterFirst?.content).toBe("Local edited body");
+    expect(afterFirst?.tags).toEqual(["new-tag"]);
+    expect(sourceAfterFirst?.sourceModifiedAt?.toISOString()).toBe("2026-12-29T00:14:39.000Z");
+    expect(firstResult.results[1]).toMatchObject({ status: "existing_draft_preserved" });
+    const [draftAfterFirst] = await db.select().from(posts).where(eq(posts.id, 902));
+    expect(draftAfterFirst?.status).toBe("draft");
+    expect(draftAfterFirst?.content).toBe("Local draft body");
+
+    const unchangedUpdatedAt = afterFirst?.updatedAt?.getTime();
+    const secondResult = await run();
+    const [afterSecond] = await db.select().from(posts).where(eq(posts.id, 901));
+    expect(secondResult.results[0]).toMatchObject({
+      sourceMetadataUpdated: false,
+      tagsUpdated: false,
+    });
+    expect(secondResult.results[1]).toMatchObject({ status: "existing_draft_preserved" });
+    expect(afterSecond?.updatedAt?.getTime()).toBe(unchangedUpdatedAt);
+    expect(await db.select().from(posts).where(eq(posts.id, 901))).toHaveLength(1);
+  }, 30_000);
+
   it("runs the native backfill Workflow without a Vercel dependency", async () => {
     const id = crypto.randomUUID();
     await getMusicDb(env)

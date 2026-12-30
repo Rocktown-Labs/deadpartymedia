@@ -464,3 +464,10 @@ export const backfillRuns = sqliteTable("backfill_runs", {
     .notNull()
     .default(sql`(unixepoch('subsec') * 1000)`),
 });
+
+export const backfillSyncLocks = sqliteTable("backfill_sync_locks", {
+  name: text("name").primaryKey(),
+  runId: text("run_id").notNull(),
+  leaseExpiresAt: integer("lease_expires_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});

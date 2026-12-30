@@ -15,6 +15,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloud
 import { and, desc, eq } from "drizzle-orm";
 import type { Bindings } from "../bindings";
 import { getMusicDb } from "../db";
+import { refreshBackfillLock, releaseBackfillLock } from "./backfill-coordinator";
 import {
   normalizeImportSourceUrl,
   normalizeImportTitle,
@@ -60,7 +61,13 @@ export class WordPressBackfill extends WorkflowEntrypoint<Bindings, BackfillInpu
         const res = await step.do(
           `processPostStep-${processedCount}`,
           { retries: { limit: 3, delay: "10 seconds", backoff: "exponential" } },
-          () => services.processPostStep(post, input.authorId, input.status),
+          () =>
+            services.processPostStep(
+              post,
+              input.authorId,
+              input.status,
+              input.preserveExistingStatus,
+            ),
         );
         results.push(res);
         processedCount++;
@@ -95,6 +102,12 @@ export class WordPressBackfill extends WorkflowEntrypoint<Bindings, BackfillInpu
     }
   }
 }
+function validSourceDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
 function wordpressBackfillWorkflowServices(env: Bindings) {
   const db = getMusicDb(env);
   const { analyzePostInternal, importPostInternal } = createWordPressImportServices(env);
@@ -107,6 +120,7 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
         updatedAt: new Date(),
       })
       .where(eq(backfillRuns.runId, runId));
+    await refreshBackfillLock(env.MUSIC_DB, runId);
   }
 
   async function updateRunProgressStep(runId: string, processedPosts: number, results: any[]) {
@@ -118,6 +132,7 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
         updatedAt: new Date(),
       })
       .where(eq(backfillRuns.runId, runId));
+    await refreshBackfillLock(env.MUSIC_DB, runId);
   }
 
   async function completeRunStep(runId: string, results: any[]) {
@@ -129,6 +144,7 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
         updatedAt: new Date(),
       })
       .where(eq(backfillRuns.runId, runId));
+    await releaseBackfillLock(env.MUSIC_DB, runId);
   }
 
   async function failRunStep(runId: string, errorMsg: string) {
@@ -152,6 +168,7 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
         updatedAt: new Date(),
       })
       .where(eq(backfillRuns.runId, runId));
+    await releaseBackfillLock(env.MUSIC_DB, runId);
   }
 
   async function fetchWordPressPostsStep(limit: number, offset: number) {
@@ -252,7 +269,12 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
     }
   }
 
-  async function processPostStep(post: any, authorId: string, status: "draft" | "published") {
+  async function processPostStep(
+    post: any,
+    authorId: string,
+    status: "draft" | "published",
+    preserveExistingStatus = false,
+  ) {
     try {
       // Check if the post is already imported
       const existingImport = await findExistingImportForPost(post.url, post.title);
@@ -264,6 +286,7 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
           .select({
             id: posts.id,
             status: posts.status,
+            tags: posts.tags,
             title: posts.title,
           })
           .from(posts)
@@ -275,6 +298,14 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
         }
 
         if (shouldReprocessImportedPost(existingPost.status)) {
+          if (preserveExistingStatus) {
+            return {
+              url: post.url,
+              title: post.title,
+              status: `existing_${existingPost.status}_preserved`,
+              postId: existingImport.postId,
+            };
+          }
           const importResult = await analyzeAndImportPost(post, authorId, status);
 
           return {
@@ -288,16 +319,39 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
           };
         }
 
-        if (existingPost) {
-          // Already-published imports should not be rewritten during bulk runs.
-          // Keep the live status intact and only sync lightweight source metadata.
+        // Already-published imports should not be rewritten during bulk runs.
+        // Keep the live article intact and only sync changed source metadata/tags.
+        const sourceModifiedAt = validSourceDate(post.modified);
+        const sourcePublishedAt = validSourceDate(post.date) ?? existingImport.sourcePublishedAt;
+        const normalizedTags = [...new Set<string>(post.rawTags || [])].sort();
+        const nextTags = normalizedTags.length ? normalizedTags : null;
+        const sourceCategoriesJson = JSON.stringify(
+          [...new Set<string>(post.rawCategories || [])].sort(),
+        );
+        const tagsChanged = JSON.stringify(existingPost.tags ?? null) !== JSON.stringify(nextTags);
+        const sourceMetadataChanged =
+          existingImport.sourceAuthorSlug !== post.authorSlug ||
+          existingImport.sourceCategoriesJson !== sourceCategoriesJson ||
+          existingImport.sourceModifiedAt?.getTime() !== sourceModifiedAt?.getTime() ||
+          existingImport.sourcePublishedAt?.getTime() !== sourcePublishedAt.getTime();
+
+        if (tagsChanged) {
           await db
             .update(posts)
+            .set({ tags: nextTags, updatedAt: new Date() })
+            .where(eq(posts.id, existingPost.id));
+        }
+        if (sourceMetadataChanged) {
+          await db
+            .update(postImportSources)
             .set({
-              tags: post.rawTags || null,
+              sourceAuthorSlug: post.authorSlug,
+              sourceCategoriesJson,
+              sourceModifiedAt,
+              sourcePublishedAt,
               updatedAt: new Date(),
             })
-            .where(eq(posts.id, existingPost.id));
+            .where(eq(postImportSources.postId, existingPost.id));
         }
 
         // It's already imported. Let's find associated artists and update their Spotify info if null
@@ -342,6 +396,8 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
           url: post.url,
           title: post.title,
           status: "already_published",
+          sourceMetadataUpdated: sourceMetadataChanged,
+          tagsUpdated: tagsChanged,
           updatedArtistsCount: updatedCount,
           postId: existingImport.postId,
           warnings: spotifyWarnings.length > 0 ? spotifyWarnings : undefined,
@@ -374,6 +430,10 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
     const exactMatches = await db
       .select({
         postId: postImportSources.postId,
+        sourceAuthorSlug: postImportSources.sourceAuthorSlug,
+        sourceCategoriesJson: postImportSources.sourceCategoriesJson,
+        sourceModifiedAt: postImportSources.sourceModifiedAt,
+        sourcePublishedAt: postImportSources.sourcePublishedAt,
         sourceUrl: postImportSources.sourceUrl,
         title: posts.title,
       })
@@ -389,6 +449,10 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
     const importRows = await db
       .select({
         postId: postImportSources.postId,
+        sourceAuthorSlug: postImportSources.sourceAuthorSlug,
+        sourceCategoriesJson: postImportSources.sourceCategoriesJson,
+        sourceModifiedAt: postImportSources.sourceModifiedAt,
+        sourcePublishedAt: postImportSources.sourcePublishedAt,
         sourceUrl: postImportSources.sourceUrl,
         title: posts.title,
       })
