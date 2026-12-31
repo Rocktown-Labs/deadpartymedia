@@ -454,6 +454,7 @@ export const backfillRuns = sqliteTable("backfill_runs", {
   runId: text("run_id").notNull().unique(),
   // status can be 'running', 'completed', or 'failed'
   status: text("status").notNull(),
+  runSource: text("run_source"),
   totalPosts: integer("total_posts").notNull().default(0),
   processedPosts: integer("processed_posts").notNull().default(0),
   results: text("results", { mode: "json" }),

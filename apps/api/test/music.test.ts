@@ -1,7 +1,11 @@
 import { env, introspectWorkflowInstance } from "cloudflare:test";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { app } from "../src/index";
-import { claimBackfillLock, releaseBackfillLock } from "../src/jobs/backfill-coordinator";
+import { app, scheduled } from "../src/index";
+import {
+  claimBackfillLock,
+  refreshBackfillLock,
+  releaseBackfillLock,
+} from "../src/jobs/backfill-coordinator";
 import { renderOgHtml } from "../src/routes/music/og";
 import { eq } from "drizzle-orm";
 import { getMusicDb } from "../src/db";
@@ -472,8 +476,83 @@ describe("music native D1 API", () => {
       claimBackfillLock(env.MUSIC_DB, secondRunId),
     ]);
     expect(claims.filter(Boolean)).toHaveLength(1);
-    await releaseBackfillLock(env.MUSIC_DB, claims[0] ? firstRunId : secondRunId);
+    const owner = claims[0] ? firstRunId : secondRunId;
+    expect(await refreshBackfillLock(env.MUSIC_DB, owner)).toBe(true);
+    await releaseBackfillLock(env.MUSIC_DB, owner);
+    expect(await refreshBackfillLock(env.MUSIC_DB, owner)).toBe(false);
   });
+
+  it("does not let an active dedupe run block a backfill claim", async () => {
+    const db = getMusicDb(env);
+    const dedupeRunId = crypto.randomUUID();
+    await db.insert(backfillRuns).values({
+      runId: dedupeRunId,
+      runSource: "dedupe",
+      status: "running",
+      totalPosts: 0,
+      processedPosts: 0,
+      results: [],
+    });
+    const backfillRunId = crypto.randomUUID();
+    expect(await claimBackfillLock(env.MUSIC_DB, backfillRunId)).toBe(true);
+    await releaseBackfillLock(env.MUSIC_DB, backfillRunId);
+  });
+
+  it("starts the scheduled WordPress poll through the existing backfill workflow", async () => {
+    const db = getMusicDb(env);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ posts: [] }));
+    const startedAt = new Date();
+    const scheduledTasks: Promise<unknown>[] = [];
+    scheduled({} as ScheduledController, env, {
+      waitUntil(task: Promise<unknown>) {
+        scheduledTasks.push(task);
+      },
+    } as unknown as ExecutionContext);
+    await Promise.all(scheduledTasks);
+    const rows = await db
+      .select()
+      .from(backfillRuns)
+      .where(eq(backfillRuns.runSource, "scheduled"));
+    const scheduledRun = rows.find((run) => run.createdAt >= startedAt);
+    expect(scheduledRun).toBeDefined();
+    if (!scheduledRun) return;
+    await using workflow = await introspectWorkflowInstance(env.BACKFILL, scheduledRun.runId);
+    await workflow.waitForStatus("complete");
+    const [completedRun] = await db
+      .select()
+      .from(backfillRuns)
+      .where(eq(backfillRuns.runId, scheduledRun.runId));
+    expect(completedRun).toMatchObject({
+      status: "completed",
+      runSource: "scheduled",
+      totalPosts: 0,
+    });
+  }, 30_000);
+
+  it("skips a scheduled poll while a backfill owns the sync lease", async () => {
+    const db = getMusicDb(env);
+    const ownerRunId = crypto.randomUUID();
+    expect(await claimBackfillLock(env.MUSIC_DB, ownerRunId)).toBe(true);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const startedAt = new Date();
+    const scheduledTasks: Promise<unknown>[] = [];
+    try {
+      scheduled({} as ScheduledController, env, {
+        waitUntil(task: Promise<unknown>) {
+          scheduledTasks.push(task);
+        },
+      } as unknown as ExecutionContext);
+      await Promise.all(scheduledTasks);
+      const rows = await db
+        .select()
+        .from(backfillRuns)
+        .where(eq(backfillRuns.runSource, "scheduled"));
+      expect(rows.some((run) => run.createdAt >= startedAt)).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      await releaseBackfillLock(env.MUSIC_DB, ownerRunId);
+    }
+  }, 30_000);
 
   it("updates imported source metadata once and preserves published editorial content", async () => {
     const db = getMusicDb(env);
@@ -552,6 +631,7 @@ describe("music native D1 API", () => {
 
     const run = async () => {
       const runId = crypto.randomUUID();
+      expect(await claimBackfillLock(env.MUSIC_DB, runId)).toBe(true);
       await db.insert(backfillRuns).values({
         runId,
         status: "running",
@@ -612,6 +692,7 @@ describe("music native D1 API", () => {
 
   it("runs the native backfill Workflow without a Vercel dependency", async () => {
     const id = crypto.randomUUID();
+    expect(await claimBackfillLock(env.MUSIC_DB, id)).toBe(true);
     await getMusicDb(env)
       .insert(backfillRuns)
       .values({ runId: id, status: "running", totalPosts: 0, processedPosts: 0, results: [] });

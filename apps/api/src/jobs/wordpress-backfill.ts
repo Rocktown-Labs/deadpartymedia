@@ -58,6 +58,9 @@ export class WordPressBackfill extends WorkflowEntrypoint<Bindings, BackfillInpu
       let processedCount = 0;
 
       for (const post of wpPosts) {
+        if (!(await refreshBackfillLock(this.env.MUSIC_DB, input.runId))) {
+          throw new Error("Backfill no longer owns the sync lease");
+        }
         const res = await step.do(
           `processPostStep-${processedCount}`,
           { retries: { limit: 3, delay: "10 seconds", backoff: "exponential" } },
@@ -113,6 +116,9 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
   const { analyzePostInternal, importPostInternal } = createWordPressImportServices(env);
 
   async function updateRunTotalPostsStep(runId: string, totalPosts: number) {
+    if (!(await refreshBackfillLock(env.MUSIC_DB, runId))) {
+      throw new Error("Backfill no longer owns the sync lease");
+    }
     await db
       .update(backfillRuns)
       .set({
@@ -120,10 +126,12 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
         updatedAt: new Date(),
       })
       .where(eq(backfillRuns.runId, runId));
-    await refreshBackfillLock(env.MUSIC_DB, runId);
   }
 
   async function updateRunProgressStep(runId: string, processedPosts: number, results: any[]) {
+    if (!(await refreshBackfillLock(env.MUSIC_DB, runId))) {
+      throw new Error("Backfill no longer owns the sync lease");
+    }
     await db
       .update(backfillRuns)
       .set({
@@ -132,10 +140,12 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
         updatedAt: new Date(),
       })
       .where(eq(backfillRuns.runId, runId));
-    await refreshBackfillLock(env.MUSIC_DB, runId);
   }
 
   async function completeRunStep(runId: string, results: any[]) {
+    if (!(await refreshBackfillLock(env.MUSIC_DB, runId))) {
+      throw new Error("Backfill no longer owns the sync lease");
+    }
     await db
       .update(backfillRuns)
       .set({
@@ -354,17 +364,19 @@ function wordpressBackfillWorkflowServices(env: Bindings) {
             .where(eq(postImportSources.postId, existingPost.id));
         }
 
-        // It's already imported. Let's find associated artists and update their Spotify info if null
-        const associatedArtists = await db
-          .select({
-            id: artists.id,
-            name: artists.name,
-            spotifyArtistId: artists.spotifyArtistId,
-            image: artists.image,
-          })
-          .from(postArtists)
-          .innerJoin(artists, eq(postArtists.artistId, artists.id))
-          .where(eq(postArtists.postId, existingImport.postId));
+        // Scheduled polls avoid repeating a no-match Spotify lookup every hour.
+        const associatedArtists = preserveExistingStatus
+          ? []
+          : await db
+              .select({
+                id: artists.id,
+                name: artists.name,
+                spotifyArtistId: artists.spotifyArtistId,
+                image: artists.image,
+              })
+              .from(postArtists)
+              .innerJoin(artists, eq(postArtists.artistId, artists.id))
+              .where(eq(postArtists.postId, existingImport.postId));
 
         let updatedCount = 0;
         const spotifyWarnings = [];

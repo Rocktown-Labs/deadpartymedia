@@ -6,14 +6,18 @@ import { startBackfill } from "./backfill-coordinator";
  * authenticated admin action. The two-hour lease is refreshed by Workflow progress.
  */
 export async function runScheduledWordPressSync(env: Bindings): Promise<void> {
-  const runId = await startBackfill(env, {
-    authorId: "wordpress-sync",
-    limit: 100,
-    offset: 0,
-    source: "wordpress",
-    status: "published",
-    preserveExistingStatus: true,
-  });
+  const runId = await startBackfill(
+    env,
+    {
+      authorId: "wordpress-sync",
+      limit: 100,
+      offset: 0,
+      source: "wordpress",
+      status: "published",
+      preserveExistingStatus: true,
+    },
+    "scheduled",
+  );
 
   if (runId) {
     console.info(JSON.stringify({ event: "wordpress_sync_started", runId }));

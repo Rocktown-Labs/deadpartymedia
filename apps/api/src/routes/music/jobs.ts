@@ -25,9 +25,14 @@ export const musicJobs = new Hono<AppEnv>()
     requireRole(c, ["super_admin"]);
     const runId = crypto.randomUUID(),
       db = getMusicDb(c.env);
-    await db
-      .insert(backfillRuns)
-      .values({ runId, status: "running", totalPosts: 0, processedPosts: 0, results: [] });
+    await db.insert(backfillRuns).values({
+      runId,
+      runSource: "dedupe",
+      status: "running",
+      totalPosts: 0,
+      processedPosts: 0,
+      results: [],
+    });
     try {
       await c.env.DEDUPE.create({ id: runId, params: { runId } });
     } catch (error) {
