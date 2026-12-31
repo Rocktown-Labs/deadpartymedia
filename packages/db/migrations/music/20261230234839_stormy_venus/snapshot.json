@@ -2,9 +2,7 @@
   "version": "7",
   "dialect": "sqlite",
   "id": "c71bcca8-aaf5-455f-9349-b6ce7f490489",
-  "prevIds": [
-    "ef44a98a-bab2-406b-ae69-a95a48c1ed1b"
-  ],
+  "prevIds": ["ef44a98a-bab2-406b-ae69-a95a48c1ed1b"],
   "ddl": [
     {
       "name": "article_comments",
@@ -1875,13 +1873,9 @@
     {
       "table": "article_comments",
       "name": "article_comments_parent_id_article_comments_id_fk",
-      "columns": [
-        "parent_id"
-      ],
+      "columns": ["parent_id"],
       "tableTo": "article_comments",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -1890,13 +1884,9 @@
     {
       "table": "article_comments",
       "name": "article_comments_post_id_posts_id_fk",
-      "columns": [
-        "post_id"
-      ],
+      "columns": ["post_id"],
       "tableTo": "posts",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -1905,13 +1895,9 @@
     {
       "table": "event_artists",
       "name": "event_artists_artist_id_artists_id_fk",
-      "columns": [
-        "artist_id"
-      ],
+      "columns": ["artist_id"],
       "tableTo": "artists",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -1920,13 +1906,9 @@
     {
       "table": "event_artists",
       "name": "event_artists_event_id_events_id_fk",
-      "columns": [
-        "event_id"
-      ],
+      "columns": ["event_id"],
       "tableTo": "events",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -1935,13 +1917,9 @@
     {
       "table": "events",
       "name": "events_venue_id_venues_id_fk",
-      "columns": [
-        "venue_id"
-      ],
+      "columns": ["venue_id"],
       "tableTo": "venues",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "nameExplicit": false,
@@ -1950,13 +1928,9 @@
     {
       "table": "music_releases",
       "name": "music_releases_artist_id_artists_id_fk",
-      "columns": [
-        "artist_id"
-      ],
+      "columns": ["artist_id"],
       "tableTo": "artists",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "nameExplicit": false,
@@ -1965,13 +1939,9 @@
     {
       "table": "post_artists",
       "name": "post_artists_artist_id_artists_id_fk",
-      "columns": [
-        "artist_id"
-      ],
+      "columns": ["artist_id"],
       "tableTo": "artists",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -1980,13 +1950,9 @@
     {
       "table": "post_artists",
       "name": "post_artists_post_id_posts_id_fk",
-      "columns": [
-        "post_id"
-      ],
+      "columns": ["post_id"],
       "tableTo": "posts",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -1995,13 +1961,9 @@
     {
       "table": "post_import_sources",
       "name": "post_import_sources_post_id_posts_id_fk",
-      "columns": [
-        "post_id"
-      ],
+      "columns": ["post_id"],
       "tableTo": "posts",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2010,13 +1972,9 @@
     {
       "table": "user_article_reads",
       "name": "user_article_reads_post_id_posts_id_fk",
-      "columns": [
-        "post_id"
-      ],
+      "columns": ["post_id"],
       "tableTo": "posts",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2025,13 +1983,9 @@
     {
       "table": "user_article_saves",
       "name": "user_article_saves_post_id_posts_id_fk",
-      "columns": [
-        "post_id"
-      ],
+      "columns": ["post_id"],
       "tableTo": "posts",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2040,162 +1994,126 @@
     {
       "table": "article_comments",
       "name": "article_comments_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "artists",
       "name": "artists_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "backfill_runs",
       "name": "backfill_runs_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "backfill_sync_locks",
       "name": "backfill_sync_locks_pk",
-      "columns": [
-        "name"
-      ],
+      "columns": ["name"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "events",
       "name": "events_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "music_releases",
       "name": "music_releases_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "post_import_sources",
       "name": "post_import_sources_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "posts",
       "name": "posts_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "user_article_reads",
       "name": "user_article_reads_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "user_article_saves",
       "name": "user_article_saves_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "users",
       "name": "users_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "venues",
       "name": "venues_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "artists",
       "name": "artists_slug_unique",
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "backfill_runs",
       "name": "backfill_runs_run_id_unique",
-      "columns": [
-        "run_id"
-      ],
+      "columns": ["run_id"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "events",
       "name": "events_slug_unique",
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "posts",
       "name": "posts_slug_unique",
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "users",
       "name": "users_clerk_id_unique",
-      "columns": [
-        "clerk_id"
-      ],
+      "columns": ["clerk_id"],
       "nameExplicit": false,
       "entityType": "uniques"
     },
     {
       "table": "venues",
       "name": "venues_slug_unique",
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nameExplicit": false,
       "entityType": "uniques"
     }
