@@ -163,6 +163,14 @@ export const api = Cloudflare.Worker("api", {
   main: "../../apps/api/src/index.ts",
   domain: Output.fromEffect(domain("api").pipe(Effect.orDie)),
   compatibility: { date: "2026-03-17", flags: ["nodejs_compat"] },
+  crons: Output.fromEffect(
+    Config.Boolean("WORDPRESS_SYNC_SCHEDULE_ENABLED")
+      .pipe(Config.withDefault(false))
+      .pipe(
+        Effect.map((enabled) => (enabled ? ["0 * * * *"] : [])),
+        Effect.orDie,
+      ),
+  ),
   env: {
     BACKFILL: Effect.map(Alchemy.Stage, (stage) =>
       Cloudflare.Workflow<BackfillInput>("backfill", {

@@ -12,4 +12,5 @@ export {
   userArticleSaves,
   postImportSources,
   backfillRuns,
+  backfillSyncLocks,
 } from "./schema";

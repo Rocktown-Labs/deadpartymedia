@@ -4,10 +4,11 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { API_KEY_PATHS, sessionAuth } from "./auth";
-import type { AppEnv } from "./bindings";
+import type { AppEnv, Bindings } from "./bindings";
 import { artsRouter } from "./routes/arts";
 import { googleSignInStart, ssoRouter } from "./routes/sso";
 import { musicRouter } from "./routes/music";
+import { runScheduledWordPressSync } from "./jobs/wordpress-scheduler";
 
 const base = new Hono<AppEnv>()
   .use("*", secureHeaders())
@@ -81,6 +82,23 @@ app.onError((error, c) => {
 export type AppType = typeof app;
 export type ArtsApiType = typeof artsRouter;
 export default app;
+
+export function scheduled(
+  _controller: ScheduledController,
+  env: Bindings,
+  context: ExecutionContext,
+) {
+  context.waitUntil(
+    runScheduledWordPressSync(env).catch((error) => {
+      console.error(
+        JSON.stringify({
+          event: "wordpress_sync_schedule_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }),
+  );
+}
 
 export type MusicApiType = typeof musicRouter;
 

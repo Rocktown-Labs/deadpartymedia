@@ -1,6 +1,11 @@
 import { env, introspectWorkflowInstance } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
-import { app } from "../src/index";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { app, scheduled } from "../src/index";
+import {
+  claimBackfillLock,
+  refreshBackfillLock,
+  releaseBackfillLock,
+} from "../src/jobs/backfill-coordinator";
 import { renderOgHtml } from "../src/routes/music/og";
 import { eq } from "drizzle-orm";
 import { getMusicDb } from "../src/db";
@@ -11,8 +16,11 @@ import {
   articleComments,
   postArtists,
   backfillRuns,
+  postImportSources,
 } from "@dpmedia/db/schema";
 import { client, grant, signUp, type TestIdentity } from "./helpers";
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("music native D1 API", () => {
   let admin: TestIdentity, writer: TestIdentity, fan: TestIdentity, artsAdmin: TestIdentity;
@@ -426,8 +434,265 @@ describe("music native D1 API", () => {
       ),
     ).toEqual([202]);
   });
+  it("keeps manual backfill super_admin-only and denies API-key auth", async () => {
+    const request = (cookie = "", extra: Record<string, string> = {}) =>
+      app.request(
+        "http://localhost:3000/music/workflow/backfill",
+        {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3001",
+            "content-type": "application/json",
+            ...(cookie ? { cookie } : {}),
+            ...extra,
+          },
+          body: JSON.stringify({
+            authorId: admin.userId,
+            limit: 1,
+            offset: 9999,
+            source: "local_drafts",
+            status: "draft",
+          }),
+        },
+        env,
+      );
+    expect((await request()).status).toBe(401);
+    expect((await request(writer.cookie)).status).toBe(403);
+    expect((await request(fan.cookie)).status).toBe(403);
+    expect((await request("", { "x-api-key": "not-a-session" })).status).toBe(403);
+
+    const accepted = await request(admin.cookie);
+    expect(accepted.status).toBe(200);
+    const response = (await accepted.json()) as { runId: string };
+    await using workflow = await introspectWorkflowInstance(env.BACKFILL, response.runId);
+    await workflow.waitForStatus("complete");
+  });
+
+  it("atomically rejects overlapping backfill claims", async () => {
+    const firstRunId = crypto.randomUUID();
+    const secondRunId = crypto.randomUUID();
+    const claims = await Promise.all([
+      claimBackfillLock(env.MUSIC_DB, firstRunId),
+      claimBackfillLock(env.MUSIC_DB, secondRunId),
+    ]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    const owner = claims[0] ? firstRunId : secondRunId;
+    expect(await refreshBackfillLock(env.MUSIC_DB, owner)).toBe(true);
+    await releaseBackfillLock(env.MUSIC_DB, owner);
+    expect(await refreshBackfillLock(env.MUSIC_DB, owner)).toBe(false);
+  });
+
+  it("does not let an active dedupe run block a backfill claim", async () => {
+    const db = getMusicDb(env);
+    const dedupeRunId = crypto.randomUUID();
+    await db.insert(backfillRuns).values({
+      runId: dedupeRunId,
+      runSource: "dedupe",
+      status: "running",
+      totalPosts: 0,
+      processedPosts: 0,
+      results: [],
+    });
+    const backfillRunId = crypto.randomUUID();
+    expect(await claimBackfillLock(env.MUSIC_DB, backfillRunId)).toBe(true);
+    await releaseBackfillLock(env.MUSIC_DB, backfillRunId);
+  });
+
+  it("starts the scheduled WordPress poll through the existing backfill workflow", async () => {
+    const db = getMusicDb(env);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ posts: [] }));
+    const startedAt = new Date();
+    const scheduledTasks: Promise<unknown>[] = [];
+    scheduled({} as ScheduledController, env, {
+      waitUntil(task: Promise<unknown>) {
+        scheduledTasks.push(task);
+      },
+    } as unknown as ExecutionContext);
+    await Promise.all(scheduledTasks);
+    const rows = await db
+      .select()
+      .from(backfillRuns)
+      .where(eq(backfillRuns.runSource, "scheduled"));
+    const scheduledRun = rows.find((run) => run.createdAt >= startedAt);
+    expect(scheduledRun).toBeDefined();
+    if (!scheduledRun) return;
+    await using workflow = await introspectWorkflowInstance(env.BACKFILL, scheduledRun.runId);
+    await workflow.waitForStatus("complete");
+    const [completedRun] = await db
+      .select()
+      .from(backfillRuns)
+      .where(eq(backfillRuns.runId, scheduledRun.runId));
+    expect(completedRun).toMatchObject({
+      status: "completed",
+      runSource: "scheduled",
+      totalPosts: 0,
+    });
+  }, 30_000);
+
+  it("skips a scheduled poll while a backfill owns the sync lease", async () => {
+    const db = getMusicDb(env);
+    const ownerRunId = crypto.randomUUID();
+    expect(await claimBackfillLock(env.MUSIC_DB, ownerRunId)).toBe(true);
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const startedAt = new Date();
+    const scheduledTasks: Promise<unknown>[] = [];
+    try {
+      scheduled({} as ScheduledController, env, {
+        waitUntil(task: Promise<unknown>) {
+          scheduledTasks.push(task);
+        },
+      } as unknown as ExecutionContext);
+      await Promise.all(scheduledTasks);
+      const rows = await db
+        .select()
+        .from(backfillRuns)
+        .where(eq(backfillRuns.runSource, "scheduled"));
+      expect(rows.some((run) => run.createdAt >= startedAt)).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      await releaseBackfillLock(env.MUSIC_DB, ownerRunId);
+    }
+  }, 30_000);
+
+  it("updates imported source metadata once and preserves published editorial content", async () => {
+    const db = getMusicDb(env);
+    const url = "https://deadpartymedia.wordpress.com/2026/12/28/source-update-fixture/";
+    await db.insert(posts).values({
+      id: 901,
+      title: "Local editorial title",
+      slug: "local-editorial-title",
+      category: "OTHER",
+      excerpt: "Local excerpt",
+      content: "Local edited body",
+      authorId: admin.userId,
+      status: "published",
+      vertical: "music",
+      tags: ["old-tag"],
+      updatedAt: new Date("2026-12-28T00:00:00Z"),
+    });
+    await db.insert(postImportSources).values({
+      postId: 901,
+      sourceAuthorSlug: "old-author",
+      sourceCategoriesJson: JSON.stringify(["Old"]),
+      sourceModifiedAt: new Date("2026-12-28T00:00:00Z"),
+      sourcePublishedAt: new Date("2026-12-28T00:00:00Z"),
+      sourceUrl: url,
+    });
+    const draftUrl = "https://deadpartymedia.wordpress.com/2026/12/28/source-draft-fixture/";
+    await db.insert(posts).values({
+      id: 902,
+      title: "Local draft title",
+      slug: "local-editorial-draft",
+      category: "OTHER",
+      excerpt: "Local draft excerpt",
+      content: "Local draft body",
+      authorId: admin.userId,
+      status: "draft",
+      vertical: "music",
+      tags: ["draft-old-tag"],
+    });
+    await db.insert(postImportSources).values({
+      postId: 902,
+      sourceAuthorSlug: "old-author",
+      sourceCategoriesJson: JSON.stringify(["Old"]),
+      sourceModifiedAt: new Date("2026-12-28T00:00:00Z"),
+      sourcePublishedAt: new Date("2026-12-28T00:00:00Z"),
+      sourceUrl: draftUrl,
+    });
+    const feed = {
+      posts: [
+        {
+          ID: 630,
+          title: "Source title changed",
+          URL: url,
+          excerpt: "Source excerpt changed",
+          content: "<p>Source body changed</p>",
+          date: "2026-12-28T00:00:00Z",
+          modified: "2026-12-29T00:14:39Z",
+          author: { name: "Petty Vandalism", nice_name: "pettyvandalism" },
+          categories: { Updated: {} },
+          tags: { "new-tag": {} },
+        },
+        {
+          ID: 631,
+          title: "Draft source title",
+          URL: draftUrl,
+          excerpt: "New source excerpt",
+          content: "<p>New source body</p>",
+          date: "2026-12-28T00:00:00Z",
+          modified: "2026-12-29T01:00:00Z",
+          author: { name: "Petty Vandalism", nice_name: "pettyvandalism" },
+          categories: { Updated: {} },
+          tags: { "new-draft-tag": {} },
+        },
+      ],
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(feed));
+
+    const run = async () => {
+      const runId = crypto.randomUUID();
+      expect(await claimBackfillLock(env.MUSIC_DB, runId)).toBe(true);
+      await db.insert(backfillRuns).values({
+        runId,
+        status: "running",
+        totalPosts: 1,
+        processedPosts: 0,
+        results: [],
+      });
+      await using workflow = await introspectWorkflowInstance(env.BACKFILL, runId);
+      await workflow.modify(async (modifier) => modifier.disableSleeps());
+      await env.BACKFILL.create({
+        id: runId,
+        params: {
+          runId,
+          authorId: admin.userId,
+          limit: 1,
+          offset: 0,
+          source: "wordpress",
+          status: "published",
+          preserveExistingStatus: true,
+        },
+      });
+      await workflow.waitForStatus("complete");
+      return (await workflow.getOutput()) as {
+        results: Array<{ sourceMetadataUpdated?: boolean; tagsUpdated?: boolean }>;
+      };
+    };
+
+    const firstResult = await run();
+    const [afterFirst] = await db.select().from(posts).where(eq(posts.id, 901));
+    const [sourceAfterFirst] = await db
+      .select()
+      .from(postImportSources)
+      .where(eq(postImportSources.postId, 901));
+    expect(firstResult.results[0]).toMatchObject({
+      sourceMetadataUpdated: true,
+      tagsUpdated: true,
+    });
+    expect(afterFirst?.title).toBe("Local editorial title");
+    expect(afterFirst?.content).toBe("Local edited body");
+    expect(afterFirst?.tags).toEqual(["new-tag"]);
+    expect(sourceAfterFirst?.sourceModifiedAt?.toISOString()).toBe("2026-12-29T00:14:39.000Z");
+    expect(firstResult.results[1]).toMatchObject({ status: "existing_draft_preserved" });
+    const [draftAfterFirst] = await db.select().from(posts).where(eq(posts.id, 902));
+    expect(draftAfterFirst?.status).toBe("draft");
+    expect(draftAfterFirst?.content).toBe("Local draft body");
+
+    const unchangedUpdatedAt = afterFirst?.updatedAt?.getTime();
+    const secondResult = await run();
+    const [afterSecond] = await db.select().from(posts).where(eq(posts.id, 901));
+    expect(secondResult.results[0]).toMatchObject({
+      sourceMetadataUpdated: false,
+      tagsUpdated: false,
+    });
+    expect(secondResult.results[1]).toMatchObject({ status: "existing_draft_preserved" });
+    expect(afterSecond?.updatedAt?.getTime()).toBe(unchangedUpdatedAt);
+    expect(await db.select().from(posts).where(eq(posts.id, 901))).toHaveLength(1);
+  }, 30_000);
+
   it("runs the native backfill Workflow without a Vercel dependency", async () => {
     const id = crypto.randomUUID();
+    expect(await claimBackfillLock(env.MUSIC_DB, id)).toBe(true);
     await getMusicDb(env)
       .insert(backfillRuns)
       .values({ runId: id, status: "running", totalPosts: 0, processedPosts: 0, results: [] });

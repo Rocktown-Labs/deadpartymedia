@@ -14,16 +14,17 @@
     "migration:import": "node scripts/import-d1.mjs"
   },
   "devDependencies": {
-    "@alchemy.run/cloudflare": "2.0.0-beta.84",
-    "@alchemy.run/github": "2.0.0-beta.84",
-    "@alchemy.run/sql": "2.0.0-beta.84",
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
+    "@alchemy.run/github": "2.0.0-beta.88",
+    "@alchemy.run/sql": "2.0.0-beta.88",
     "@cloudflare/workers-types": "^5.20260906.1",
     "@dpmedia/config": "workspace:*",
     "@dpmedia/contracts": "workspace:*",
-    "@effect/platform-bun": "4.0.6",
-    "@effect/platform-node": "4.0.6",
-    "alchemy": "2.0.0-beta.84",
-    "effect": "4.0.6",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/platform-node": "4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0",
     "typescript": "^6.0.2"
   }
 }

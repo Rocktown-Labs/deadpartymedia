@@ -91,6 +91,13 @@ interface WordpressBackfillClientProps {
 
 const CATEGORIES = ["COUNTRY", "EDM", "HARDCORE & ROCK", "HIP-HOP & R&B", "OTHER"] as const;
 
+function workflowStartError(data: unknown, status: number): string {
+  if (data && typeof data === "object" && "error" in data && typeof data.error === "string") {
+    return data.error;
+  }
+  return "Failed to start workflow (" + status + ")";
+}
+
 export default function WordpressBackfillClient({
   posts: initialPosts,
   authorOptions,
@@ -200,7 +207,7 @@ export default function WordpressBackfillClient({
 
       const data = await readResponse(response);
       if (!response.ok) {
-        throw new Error("Failed to start workflow");
+        throw new Error(workflowStartError(data, response.status));
       }
 
       toast.success(
@@ -267,7 +274,7 @@ export default function WordpressBackfillClient({
 
       const data = await readResponse(response);
       if (!response.ok) {
-        throw new Error("Failed to start workflow");
+        throw new Error(workflowStartError(data, response.status));
       }
 
       toast.success(
@@ -722,6 +729,15 @@ export default function WordpressBackfillClient({
                       )}
                       <span className="text-xs font-mono text-gray-400">
                         ID: {run.runId.slice(0, 8)}...
+                      </span>
+                      <span className="text-xs text-gray-400">
+                        {run.runSource === "scheduled"
+                          ? "Scheduled"
+                          : run.runSource === "dedupe"
+                            ? "Deduplication"
+                            : run.runSource === "manual"
+                              ? "Manual"
+                              : "Legacy"}
                       </span>
                       <span className="text-xs text-gray-500">
                         {new Date(run.createdAt).toLocaleString()}

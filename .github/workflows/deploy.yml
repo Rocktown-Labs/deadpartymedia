@@ -113,6 +113,8 @@ jobs:
           VITE_POSTHOG_HOST: ${{ vars.VITE_POSTHOG_HOST || secrets.VITE_POSTHOG_HOST || 'https://us.posthog.com' }}
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY || vars.VITE_POSTHOG_KEY }}
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN || vars.VITE_SENTRY_DSN }}
+          # Keep preview stages unscheduled. Production stays opt-in through a repository variable.
+          WORDPRESS_SYNC_SCHEDULE_ENABLED: ${{ github.event_name == 'pull_request' && 'false' || vars.WORDPRESS_SYNC_SCHEDULE_ENABLED || 'false' }}
           PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.event.number || '' }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

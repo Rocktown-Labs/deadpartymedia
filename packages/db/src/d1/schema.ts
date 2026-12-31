@@ -454,6 +454,7 @@ export const backfillRuns = sqliteTable("backfill_runs", {
   runId: text("run_id").notNull().unique(),
   // status can be 'running', 'completed', or 'failed'
   status: text("status").notNull(),
+  runSource: text("run_source"),
   totalPosts: integer("total_posts").notNull().default(0),
   processedPosts: integer("processed_posts").notNull().default(0),
   results: text("results", { mode: "json" }),
@@ -463,4 +464,11 @@ export const backfillRuns = sqliteTable("backfill_runs", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch('subsec') * 1000)`),
+});
+
+export const backfillSyncLocks = sqliteTable("backfill_sync_locks", {
+  name: text("name").primaryKey(),
+  runId: text("run_id").notNull(),
+  leaseExpiresAt: integer("lease_expires_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
 });

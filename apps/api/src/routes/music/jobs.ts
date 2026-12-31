@@ -6,31 +6,13 @@ import { Hono } from "hono";
 import { requireRole } from "../../auth";
 import type { AppEnv } from "../../bindings";
 import { getMusicDb } from "../../db";
+import { startBackfill } from "../../jobs/backfill-coordinator";
 export const musicJobs = new Hono<AppEnv>()
   .post("/backfill", zValidator("json", backfillRequestSchema), async (c) => {
     requireRole(c, ["super_admin"]);
-    const runId = crypto.randomUUID(),
-      input = { ...c.req.valid("json"), runId },
-      db = getMusicDb(c.env);
-    await db.insert(backfillRuns).values({
-      runId,
-      status: "running",
-      totalPosts: input.limit,
-      processedPosts: 0,
-      results: [],
-    });
-    try {
-      await c.env.BACKFILL.create({ id: runId, params: input });
-    } catch (error) {
-      await db
-        .update(backfillRuns)
-        .set({
-          status: "failed",
-          results: { error: "Workflow could not be started" },
-          updatedAt: new Date(),
-        })
-        .where(eq(backfillRuns.runId, runId));
-      throw error;
+    const runId = await startBackfill(c.env, c.req.valid("json"));
+    if (!runId) {
+      return c.json({ success: false as const, error: "A backfill is already running" }, 409);
     }
     return c.json({
       success: true as const,
@@ -43,9 +25,14 @@ export const musicJobs = new Hono<AppEnv>()
     requireRole(c, ["super_admin"]);
     const runId = crypto.randomUUID(),
       db = getMusicDb(c.env);
-    await db
-      .insert(backfillRuns)
-      .values({ runId, status: "running", totalPosts: 0, processedPosts: 0, results: [] });
+    await db.insert(backfillRuns).values({
+      runId,
+      runSource: "dedupe",
+      status: "running",
+      totalPosts: 0,
+      processedPosts: 0,
+      results: [],
+    });
     try {
       await c.env.DEDUPE.create({ id: runId, params: { runId } });
     } catch (error) {
